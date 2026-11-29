@@ -35,17 +35,7 @@ Run `add-dir /Users/mdproctor/claude/casehub/parent` before any other work.
 
 ## Git Discipline
 
-Two git repositories are active in every session:
-- **Workspace** (`/Users/mdproctor/claude/public/casehub`) — methodology artifacts: handover, blog (staging before publish), plans, snapshots
-- **Project repo** (`/Users/mdproctor/claude/casehub/parent`) — source code, ADRs (`docs/adr/`), specs
-
-Never rely on CWD for git operations — the session may have started in either repo. Always use explicit paths:
-```bash
-git -C /Users/mdproctor/claude/public/casehub ...       # workspace artifacts
-git -C /Users/mdproctor/claude/casehub/parent ...       # project artifacts
-```
-The file path determines the repo: if the file lives under `Workspace`, use the workspace path; if under `Project repo`, use the project path.
-
+Workspace state lives in `.notes/` (orphan `notes` branch). Code lives on `main` or feature branches. They never interact.
 
 ## Rules
 
