@@ -304,14 +304,14 @@ else
     if [ -d "$gdir/.git" ]; then
       printf "    %-30s updating\n" "$repo"
       git -C "$gdir" fetch --quiet origin main
-      local target_sha="${VERIFIED_SHA[$repo]:-origin/main}"
+      target_sha="${VERIFIED_SHA[$repo]:-origin/main}"
       git -C "$gdir" checkout --quiet "$target_sha" 2>/dev/null || git -C "$gdir" reset --quiet --hard origin/main
     else
       gh_url="https://github.com/$(gh_repo "$repo").git"
       printf "    %-30s cloning into %s\n" "$repo" "$gdir"
       mkdir -p "$(dirname "$gdir")"
       git clone --quiet "$gh_url" "$gdir"
-      local target_sha="${VERIFIED_SHA[$repo]:-}"
+      target_sha="${VERIFIED_SHA[$repo]:-}"
       if [ -n "$target_sha" ]; then
         git -C "$gdir" checkout --quiet "$target_sha" 2>/dev/null || true
       fi

@@ -104,6 +104,33 @@ test('no crash on VERIFIED_SHA under set -u',
      'unbound variable' not in r.stderr,
      r.stderr[:300])
 
+# ── no 'local' outside functions ──────────────────────────────────────────────
+
+print('\n=== no local outside functions ===')
+
+r = run_script('--head', '--help')
+test('no "local" keyword errors',
+     'local: can only be used' not in r.stderr,
+     r.stderr[:300])
+
+# Scan the script source for 'local' used at top-level (outside function bodies)
+import re
+with open(SCRIPT) as f:
+    lines = f.readlines()
+in_function = 0
+bad_locals = []
+for i, line in enumerate(lines, 1):
+    stripped = line.strip()
+    if re.match(r'^[\w_]+\s*\(\)', stripped) or stripped.endswith('{') and '()' in stripped:
+        in_function += 1
+    if stripped == '}' and in_function > 0:
+        in_function -= 1
+    if stripped.startswith('local ') and in_function == 0:
+        bad_locals.append(f'  line {i}: {stripped[:60]}')
+test('no top-level "local" in script',
+     len(bad_locals) == 0,
+     '\n'.join(bad_locals[:5]))
+
 # ── --local flag ──────────────────────────────────────────────────────────────
 
 print('\n=== --local flag ===')
