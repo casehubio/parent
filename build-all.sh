@@ -240,7 +240,7 @@ if [ -n "${ISX_CONTAINER:-}" ] && [ "$LOCAL" = false ]; then
 fi
 
 # ── Fetch verified SHAs from casehub-all (if --verified) ─────────────────────
-declare -A VERIFIED_SHA
+declare -A VERIFIED_SHA=()
 if [ "${USE_HEAD:-false}" != true ]; then
   REVISION="${REVISION:-HEAD}"
   if [ "$REVISION" = "HEAD" ]; then
@@ -260,7 +260,7 @@ if [ "${USE_HEAD:-false}" != true ]; then
     done < <(git ls-tree "https://github.com/casehubio/casehub-all.git" HEAD 2>/dev/null || git archive --remote=https://github.com/casehubio/casehub-all.git HEAD .gitmodules 2>/dev/null | tar -xO 2>/dev/null | grep "path = " | sed 's/.*path = //' || true)
   fi
   # Simpler approach: clone casehub-all sparsely for submodule SHAs
-  if [ ${#VERIFIED_SHA[@]} -eq 0 ]; then
+  if [ "${#VERIFIED_SHA[@]}" -eq 0 ]; then
     TMPDIR=$(mktemp -d)
     if [ "$REVISION" = "HEAD" ]; then
       git clone --depth=1 --filter=blob:none --no-checkout https://github.com/casehubio/casehub-all.git "$TMPDIR/casehub-all" 2>/dev/null
@@ -278,7 +278,13 @@ if [ "${USE_HEAD:-false}" != true ]; then
     fi
     rm -rf "$TMPDIR"
   fi
-  echo "    ${#VERIFIED_SHA[@]} verified SHAs loaded"
+  if [ "${#VERIFIED_SHA[@]}" -eq 0 ]; then
+    echo "    WARNING: could not fetch verified SHAs (auth or network issue)"
+    echo "    Falling back to --head mode (latest main for all repos)"
+    USE_HEAD=true
+  else
+    echo "    ${#VERIFIED_SHA[@]} verified SHAs loaded"
+  fi
 fi
 
 # ── Step 1: Clone or update ──────────────────────────────────────────────────
