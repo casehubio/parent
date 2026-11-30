@@ -1,11 +1,11 @@
-# name,dep1,dep2,...  (deps reflect actual pom.xml cross-repo dependencies as of 2026-10-30)
+# name,dep1,dep2,...  (deps reflect actual pom.xml cross-repo dependencies as of 2026-11-30)
 openclaw,casehub-mosaic,engine,ledger,pages,platform,qhorus
 devtown,agency,casehub-mosaic,connectors,eidos,engine,ledger,neocortex,pages,platform,qhorus,work,worker
 aml,agency,casehub-mosaic,eidos,engine,ledger,neocortex,pages,platform,qhorus,work
 clinical,agency,casehub-mosaic,connectors,eidos,engine,ledger,neocortex,pages,platform,qhorus,work,worker
 life,connectors,engine,ledger,neocortex,platform,qhorus,work
-soc,desiredstate,eidos,engine,ledger,neocortex,pages,platform,qhorus,ras,work,worker
+soc,casehub-mosaic,desiredstate,eidos,engine,ledger,neocortex,pages,platform,qhorus,ras,work,worker
 fsitrading,agency,casehub-mosaic,desiredstate,eidos,engine,ledger,neocortex,ops,pages,platform,qhorus,ras,work,worker
 quarkmind,agency,casehub-mosaic,connectors,eidos,engine,ledger,neocortex,pages,platform,qhorus
-distributions,connectors,platform
-scaffold,casehub-mosaic,engine,neocortex,ops,pages,platform,work
+distributions,connectors,neocortex,platform
+scaffold,casehub-mosaic,engine,ops,pages,platform,work

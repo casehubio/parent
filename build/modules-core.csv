@@ -1,23 +1,23 @@
-# name,dep1,dep2,...  (deps reflect actual pom.xml cross-repo dependencies as of 2026-10-30)
+# name,dep1,dep2,...  (deps reflect actual pom.xml cross-repo dependencies as of 2026-11-30)
 parent
-platform
+platform,eidos,neocortex,pages
 worker,platform
 ledger,platform
 connectors,platform
 neocortex,connectors,eidos,platform
-eidos,ledger,platform
+eidos,ledger,parent,platform
 desiredstate,eidos,engine,neocortex,platform,ras,work,worker
-ras,engine,platform
+ras,engine,parent,platform
 qhorus,connectors,eidos,ledger,pages,platform
 work,ledger,platform,qhorus
-engine,connectors,eidos,ledger,neocortex,platform,qhorus,work,worker
+engine,connectors,eidos,ledger,neocortex,pages,parent,platform,qhorus,work,worker
 pages,platform
-agency,eidos,engine,ledger,neocortex,platform,qhorus,work,worker
-casehub-langchain4j,engine,ledger,neocortex,platform
-casehub-mosaic,agency,neocortex,pages,platform
+agency,connectors,eidos,engine,ledger,neocortex,platform,qhorus,work,worker
+casehub-langchain4j,engine,ledger,neocortex,platform,work,worker
+casehub-mosaic,agency,connectors,eidos,neocortex,pages,platform
 workers,engine,platform,worker
 claudony,eidos,engine,ledger,platform,qhorus,work,worker
-ops,agency,desiredstate,eidos,engine,ledger,platform,qhorus,ras,work
+ops,agency,desiredstate,eidos,engine,ledger,parent,platform,qhorus,ras,work
 iot,casehub-mosaic,connectors,desiredstate,engine,ledger,neocortex,pages,platform,ras,work,worker
 chat-app,casehub-mosaic,pages,platform,qhorus
 drafthouse,agency,eidos,pages,platform,qhorus,work
