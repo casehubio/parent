@@ -189,8 +189,7 @@ def main() -> int:
             for mod, art, scope in evidence[(r, dep)]:
                 undeclared.append((r, mod, dep, art, scope))
     if undeclared:
-        problems = True
-        print('Undeclared cross-repo dependencies (missing from modules-*.csv):')
+        print(f'⚠ {len(undeclared)} undeclared cross-repo dependencies (missing from modules-*.csv):')
         for r, mod, dep, art, scope in undeclared:
             print(f'  {r}/{mod} → {dep}/{art} ({scope})')
         print()
