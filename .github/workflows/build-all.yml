@@ -111,13 +111,15 @@ jobs:
 
           echo "::endgroup::"
 
+      - name: Clone overunity (shared CI scripts)
+        run: git clone --depth=1 https://github.com/casehubio/overunity.git .overunity
+
       - name: Check for circular repo dependencies
         run: |
-          # Parent repo is at '.', cloned repos are at 'casehub/'.
-          # Copy parent POM (not symlink — symlink creates recursion via casehub/).
           mkdir -p casehub/parent
           cp pom.xml aggregator.xml casehub/parent/
-          python3 scripts/check_repo_cycles.py casehub
+          cp -r build casehub/parent/build
+          python3 .overunity/scripts/check-cycles.py --scan-poms casehub --csv build/modules-core.csv build/modules-applications.csv
 
       # Restore state from last run on this branch.
       # Key includes run_id so each run writes its own entry; restore-keys
