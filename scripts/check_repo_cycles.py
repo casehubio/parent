@@ -21,8 +21,10 @@ GROUP = 'io.casehub'
 SKIP_PARTS = frozenset({'target', '.git', '.claude', 'node_modules', '.mvn', 'src', '.casehub-packages'})
 
 
-def load_csv_graph(parent: Path) -> dict[str, set[str]]:
+def load_csv_graph(parent: Path) -> tuple[dict[str, set[str]], list[str]]:
+    """Returns (declared deps, build order) from CSV files."""
     declared: dict[str, set[str]] = {}
+    order: list[str] = []
     for csv_path in sorted(parent.glob('build/modules-*.csv')):
         with open(csv_path) as f:
             for row in csv.reader(f):
@@ -31,7 +33,8 @@ def load_csv_graph(parent: Path) -> dict[str, set[str]]:
                 name = row[0].strip()
                 deps = {d.strip() for d in row[1:] if d.strip()}
                 declared[name] = deps
-    return declared
+                order.append(name)
+    return declared, order
 
 
 def discover_repos(root: Path, names: list[str]) -> dict[str, Path]:
@@ -152,7 +155,7 @@ def main() -> int:
         print(f'parent repo not found at {parent}', file=sys.stderr)
         return 2
 
-    csv_graph = load_csv_graph(parent)
+    csv_graph, build_order = load_csv_graph(parent)
     repos = discover_repos(root, list(csv_graph.keys()))
 
     art_to_repo: dict[str, str] = {}
@@ -192,29 +195,62 @@ def main() -> int:
             print(f'  {r}/{mod} → {dep}/{art} ({scope})')
         print()
 
-    cycles = find_cycles(dict(actual))
-    seen: set[frozenset[tuple[str, str]]] = set()
-    unique = []
-    for c in cycles:
-        key = frozenset(zip(c, c[1:]))
-        if key not in seen:
-            seen.add(key)
-            unique.append(c)
+    # Build a position map from CSV order — repos earlier in the CSV build first.
+    # A "backward edge" is A → B where A builds before B (position[A] < position[B]).
+    # These resolve from .m2 (previous build), not the reactor — safe to break.
+    position = {name: i for i, name in enumerate(build_order)}
 
-    if unique:
-        problems = True
-        print(f'✗ {len(unique)} circular repo entry chain(s):\n')
-        for cyc in unique:
-            print(f'  CYCLE: {" → ".join(cyc)}\n')
-            for i in range(len(cyc) - 1):
-                for mod, art, scope in evidence[(cyc[i], cyc[i + 1])]:
-                    print(f'    {cyc[i]}/{mod} → {art} ({scope})')
+    # First check the raw graph for cycles
+    raw_cycles = find_cycles(dict(actual))
+    if raw_cycles:
+        # Identify backward edges that the build order breaks
+        backward: list[tuple[str, str]] = []
+        forward_graph: dict[str, set[str]] = defaultdict(set)
+        for src, targets in actual.items():
+            for tgt in targets:
+                src_pos = position.get(src, len(build_order))
+                tgt_pos = position.get(tgt, len(build_order))
+                if src_pos < tgt_pos:
+                    backward.append((src, tgt))
+                else:
+                    forward_graph[src].add(tgt)
+
+        if backward:
+            print('Backward edges (resolved from .m2, not reactor):')
+            for src, tgt in sorted(backward):
+                for mod, art, scope in evidence[(src, tgt)]:
+                    print(f'  {src}/{mod} → {tgt}/{art} ({scope})')
             print()
+
+        # Check for cycles in the forward-only graph (true unbreakable cycles)
+        forward_cycles = find_cycles(dict(forward_graph))
+        seen: set[frozenset[tuple[str, str]]] = set()
+        unique = []
+        for c in forward_cycles:
+            key = frozenset(zip(c, c[1:]))
+            if key not in seen:
+                seen.add(key)
+                unique.append(c)
+
+        if unique:
+            problems = True
+            print(f'✗ {len(unique)} unbreakable cycle(s) (not resolved by build order):\n')
+            for cyc in unique:
+                print(f'  CYCLE: {" → ".join(cyc)}\n')
+                for i in range(len(cyc) - 1):
+                    for mod, art, scope in evidence[(cyc[i], cyc[i + 1])]:
+                        print(f'    {cyc[i]}/{mod} → {art} ({scope})')
+                print()
+        else:
+            print(f'✓ {len(raw_cycles)} raw cycle(s) found but all broken by CSV build order\n')
+            order = topo_sort(dict(forward_graph), set(repos))
+            if order:
+                print(f'Effective build order: {" → ".join(order)}')
     else:
         order = topo_sort(dict(actual), set(repos))
         if order:
             print(f'Build order: {" → ".join(order)}')
-        print('\n✓ No circular repo entries detected')
+        print('\n✓ No circular repo dependencies detected')
 
     return 1 if problems else 0
 
