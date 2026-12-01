@@ -112,7 +112,7 @@ jobs:
           echo "::endgroup::"
 
       - name: Clone overunity (shared CI scripts)
-        run: git clone --depth=1 https://github.com/casehubio/overunity.git .overunity
+        run: git clone --depth=1 https://github.com/mdproctor/overunity.git .overunity
 
       - name: Check for circular repo dependencies
         run: |
