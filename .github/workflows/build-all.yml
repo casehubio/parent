@@ -1852,6 +1852,7 @@ jobs:
 
       - name: Sync casehub-all to build SHAs
         if: success()
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
           INCLUDE_APPLICATIONS: ${{ inputs.include_applications }}
