@@ -10,7 +10,7 @@ desiredstate,eidos,engine,neocortex,platform,ras,work,worker
 ras,engine,parent,platform
 qhorus,connectors,eidos,ledger,pages,platform
 work,ledger,platform,qhorus
-engine,connectors,eidos,ledger,neocortex,pages,parent,platform,qhorus,work,worker
+engine,connectors,desiredstate,eidos,ledger,neocortex,pages,parent,platform,qhorus,work,worker
 pages,platform
 agency,connectors,eidos,engine,ledger,neocortex,platform,qhorus,work,worker
 casehub-langchain4j,engine,ledger,neocortex,platform,work,worker
