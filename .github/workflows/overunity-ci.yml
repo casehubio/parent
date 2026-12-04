@@ -15,7 +15,7 @@ on:
 
 jobs:
   build:
-    uses: casehubio/overunity/.github/workflows/reactor.yml@main
+    uses: mdproctor/overunity/.github/workflows/reactor.yml@main
     with:
       test_mode: ${{ inputs.test_mode || 'run' }}
     secrets: inherit
