@@ -1,0 +1,21 @@
+name: CI (overunity)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      test_mode:
+        description: "skip = compile only, run = compile + test"
+        type: choice
+        options: [run, skip]
+        default: run
+
+jobs:
+  build:
+    uses: mdproctor/overunity/.github/workflows/reactor.yml@main
+    with:
+      test_mode: ${{ inputs.test_mode || 'run' }}
+    secrets: inherit
