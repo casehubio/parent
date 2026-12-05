@@ -3,10 +3,9 @@ build:
   provider: maven
   java-version: '21'
   artifact-group: io/casehub
-
 propagation: eager
-
 cascade:
-  - casehubio/platform
-  - casehubio/ledger
-  - casehubio/connectors
+- casehubio/platform
+- casehubio/casehub-worker
+- casehubio/ledger
+- casehubio/connectors
