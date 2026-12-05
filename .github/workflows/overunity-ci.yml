@@ -7,15 +7,20 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      test_mode:
-        description: "skip = compile only, run = compile + test"
+      build_mode:
+        description: "compile = compile only, full = compile + test"
         type: choice
-        options: [run, skip]
-        default: run
+        options: [full, compile]
+        default: full
+
+permissions:
+  contents: read
+  packages: write
+  actions: write
 
 jobs:
   build:
     uses: mdproctor/overunity/.github/workflows/reactor.yml@main
     with:
-      test_mode: ${{ inputs.test_mode || 'run' }}
+      build_mode: ${{ inputs.build_mode || 'full' }}
     secrets: inherit
