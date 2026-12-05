@@ -14,8 +14,8 @@ on:
         default: full
 
 permissions:
-  contents: read
-  packages: write
+  contents: write
+  packages: read
   actions: write
 
 jobs:
