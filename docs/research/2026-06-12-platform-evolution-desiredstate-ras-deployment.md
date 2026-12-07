@@ -332,7 +332,135 @@ Self-governance loop:
 
 ---
 
-## 8. What Makes This Positioning Distinct
+## 8. Lifecycle-Aware Desired State
+
+The desiredstate runtime manages both provisioning and decommissioning as declared first-class concerns. Four properties distinguish this approach from current-generation IaC tools.
+
+### 8.1 Co-located Lifecycle
+
+`achieve:` and `rollback:` live in the same goal file. The cleanup declaration can't drift from the provisioning declaration because they're the same artifact.
+
+In current IaC approaches, resource destruction is typically either implicit (the reverse of creation, with no customisation per resource) or defined in separate artifacts that must be maintained independently. The separation creates drift — provisioning evolves while cleanup lags behind (Guerriero et al. 2019 identify drift between provisioning and cleanup as a practitioner pain point in IaC adoption).
+
+Some tools offer partial lifecycle hooks: Terraform supports `provisioner "local-exec" { when = destroy }` for running commands during destruction, and ArgoCD (v2.10+) introduced PostDelete resource hooks. However, these are secondary mechanisms — provisioner blocks in Terraform are explicitly discouraged by HashiCorp and can't reference other resource state during destroy; ArgoCD's hooks are separate Kubernetes resources, not co-located with the managed application. CaseHub's `rollback:` block is first-class: same file, same artifact, same review cycle as `achieve:`.
+
+**Evidence — deployment `agent.yaml`:**
+
+```yaml
+achieve:
+  - provision:
+      type: agent
+      spec:
+        name: ${agent.name}
+        role: ${agent.role}
+        capability: ${agent.capability}
+
+rollback:
+  - revoke-credentials:
+      agent: ${agent.name}
+  - deregister:
+      type: agent
+      name: ${agent.name}
+```
+
+Credential revocation and deregistration are declared alongside provisioning. A developer editing the achieve block sees the rollback block in the same file.
+
+### 8.2 Surgical Invalidation
+
+Structural dependency edges (desiredstate#281) distinguish value dependencies from structural dependencies. When a value changes, the new value slots in — no teardown needed. When a structural dependency changes (parent's output determines child's shape), only structurally-affected goals are invalidated and rebuilt.
+
+Most dependency-graph-based IaC runtimes treat all dependencies uniformly. Tools like Terraform offer partial controls — `ignore_changes` prevents specific attribute changes from triggering action, and only attributes marked `ForceNew` in the provider schema cause recreation rather than in-place update. But there is no first-class distinction between "this dependency carries a value" and "this dependency determines the shape of the child resource."
+
+The desiredstate runtime's `ConsumedOutput` type classifies each dependency edge with an `ImpactKind`:
+- `NONE` — value dependency: new value slots in, no teardown needed
+- `DESTRUCTIVE` — structural dependency: parent's output determines child's shape, tear down and rebuild
+- `CHECK` — programmatic: delegates to a `GoalInvalidationCheck` SPI for domain-specific decisions
+
+This per-edge classification is the novel contribution — existing tools apply impact decisions per-resource or per-attribute, not per-dependency-edge.
+
+### 8.3 Explicit Side-Effect Cleanup
+
+Rollback steps are real actions — API calls, deregistrations, data exports — not just "delete the resource." Each goal declares what cleanup actually means for that specific resource.
+
+Resource deletion in IaC is typically symmetric: the runtime reverses the creation action. This works for infrastructure primitives (VMs, networks) but fails for resources with external side effects. Existing tools offer varying degrees of custom cleanup: Terraform's `when = destroy` provisioners execute shell commands during resource destruction; Kubernetes Finalizers allow controllers to execute arbitrary cleanup logic before a resource is deleted; Pulumi's `ComponentResource.delete()` method co-locates create and delete logic in the same class. CaseHub's contribution is making this declarative and first-class — the `rollback:` block is YAML-declared, domain-specific, ordered, and conditional, without requiring imperative code or controller-side logic.
+
+**Evidence — compliance `audit-logging.yaml` (intentionally asymmetric):**
+
+```yaml
+achieve:
+  - provision:
+      type: audit-logging
+      spec:
+        name: compliance-audit
+        retentionDays: ${audit.retentionDays}
+
+rollback:
+  - deactivate-pipeline:
+      name: compliance-audit
+```
+
+Rollback deactivates the pipeline but does NOT delete retained audit data — a regulatory requirement (SOC2, GDPR). This asymmetry between achieve and rollback is declared explicitly.
+
+**Evidence — infra `web-server.yaml` (pre-destroy drain with provider-conditional branching):**
+
+```yaml
+rollback:
+  - drain-connections:
+      target: ${each.ip}
+      port: 8080
+      timeout: 60s
+  - when: ${each.provider} == 'aws'
+    terraform-destroy:
+      type: aws_instance
+      id: ${each.id}
+  - when: ${each.provider} == 'azure'
+    terraform-destroy:
+      type: azurerm_linux_virtual_machine
+      id: ${each.id}
+```
+
+Connections are drained before the instance is destroyed, and the destroy action branches by provider.
+
+### 8.4 Audit Trail
+
+The reconciliation loop emits CloudEvents at every achieve step today. The design extends this to per-step rollback events (desiredstate#288, planned), giving the audit trail full coverage of both provisioning and cleanup transitions.
+
+IaC state files typically record current state, not transition history. For regulated environments, auditors need continuous posture evidence — not point-in-time snapshots, but a structured record of every state transition and its outcome.
+
+**Current state:** The reconciliation loop already emits CloudEvents for achieve steps — goal transitions, provisioner invocations, and fault policy decisions are all recorded.
+
+**Planned (desiredstate#288):** Per-step rollback CloudEvents — each rollback step will emit a CloudEvent with the goal name, step index, outcome, triggering change, and timestamp. This depends on desiredstate#286 (fix GoalNodeProvisioner rollback failure handling, currently open).
+
+The compliance module's value proposition rests on this: the audit trail IS the compliance record.
+
+### 8.5 Market Positioning
+
+Lifecycle-aware desired state enables continuous compliance posture — the largest identified market gap in GRC. "Baseline" mode (achieve) and "incident" mode (rollback) are both declared, both audited, both governed. Rollback is not "undo everything" but "transition to the appropriate decommissioned state while preserving what regulators require."
+
+### 8.6 Evidence
+
+Existing topology levels demonstrate the operational foundation:
+- **Level 07** (topology-mutations) — declarative add/remove with prune-before-grow ordering
+- **Level 08** (fleet-observability) — health probes, degradation → recovery transitions
+
+21 goal files across 4 domains (container, infra, compliance, deployment) now include `rollback:` blocks — concrete, reviewable artifacts demonstrating the lifecycle-aware approach.
+
+Planned topology levels will demonstrate the lifecycle-aware capabilities specifically:
+- **ops#263** — Credential change scenario
+- **ops#264** — Compliance framework switch
+- **ops#265** — Graceful migration
+
+### References
+
+- Guerriero et al. (2019) "Adoption, Support, and Challenges of Infrastructure-as-Code: Insights from Industry" — ICSA
+- Dalla Palma et al. (2020) "Within-Project Defect Prediction of Infrastructure-as-Code Using Product and Process Metrics"
+- desiredstate#281 — Structural dependency edges
+- desiredstate#282 — Declarative rollback actions
+- desiredstate#288 — Per-step rollback CloudEvents (planned)
+
+---
+
+## 9. What Makes This Positioning Distinct
 
 | Capability | Terraform | Kubernetes | ArgoCD | CasehHub |
 |---|---|---|---|---|
@@ -344,5 +472,8 @@ Self-governance loop:
 | Reactive case creation (RAS) | ❌ | Partial (operators) | ❌ | ✅ |
 | Self-governed via own primitives | ❌ | ❌ | ❌ | ✅ |
 | Agent-native | ❌ | ❌ | ❌ | ✅ |
+| Co-located lifecycle (achieve + rollback) | Partial (`when = destroy`) | ❌ | Partial (PostDelete hooks) | ✅ |
+| Surgical invalidation (structural vs value deps) | Partial (`ForceNew`/`ignore_changes`) | ❌ | ❌ | ✅ |
+| Explicit side-effect cleanup | Partial (`when = destroy`) | Partial (preStop, Finalizers) | Partial (PostDelete hooks) | ✅ |
 
 The differentiator is not any single capability — it's the combination. Declarative + accountable + agent-native + self-governing is a position no existing tool occupies.
