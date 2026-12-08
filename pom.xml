@@ -3361,7 +3361,7 @@
           <version>${surefire-plugin.version}</version>
           <configuration>
             <rerunFailingTestsCount>2</rerunFailingTestsCount>
-            <forkedProcessTimeoutInSeconds>1800</forkedProcessTimeoutInSeconds>
+            <forkedProcessTimeoutInSeconds>600</forkedProcessTimeoutInSeconds>
             <argLine>-Djava.util.logging.manager=org.jboss.logmanager.LogManager</argLine>
           </configuration>
         </plugin>
