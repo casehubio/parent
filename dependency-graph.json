@@ -4,6 +4,7 @@
       "casehub-coordination-core",
       "casehub-eidos-api",
       "casehub-mcp-api",
+      "casehub-neocortex-inference-api",
       "casehub-neocortex-memory-api",
       "casehub-pages-push",
       "casehub-platform",
@@ -312,6 +313,7 @@
       "casehub-desiredstate-goal-api",
       "casehub-desiredstate-goal-core",
       "casehub-desiredstate-goal-playbook",
+      "casehub-desiredstate-goal-probe",
       "casehub-desiredstate-goal-resolver",
       "casehub-desiredstate-goal-runtime",
       "casehub-desiredstate-goal-yaml",
@@ -334,6 +336,9 @@
   },
   "casehub-work": {
     "depends_on": [
+      "casehub-desiredstate",
+      "casehub-desiredstate-api",
+      "casehub-desiredstate-testing",
       "casehub-ledger",
       "casehub-ledger-testing",
       "casehub-platform",
@@ -597,6 +602,8 @@
   },
   "casehub-engine": {
     "depends_on": [
+      "casehub-agency-agentic-yaml",
+      "casehub-agency-engine-adapter-core",
       "casehub-connectors-core",
       "casehub-data-api",
       "casehub-desiredstate",
