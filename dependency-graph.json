@@ -5,6 +5,7 @@
       "casehub-eidos-api",
       "casehub-mcp-api",
       "casehub-neocortex-inference-api",
+      "casehub-neocortex-inference-tasks",
       "casehub-neocortex-memory-api",
       "casehub-pages-push",
       "casehub-platform",
