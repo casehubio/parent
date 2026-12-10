@@ -603,8 +603,6 @@
   },
   "casehub-engine": {
     "depends_on": [
-      "casehub-agency-agentic-yaml",
-      "casehub-agency-engine-adapter-core",
       "casehub-connectors-core",
       "casehub-data-api",
       "casehub-desiredstate",
@@ -803,6 +801,7 @@
       "casehub-engine-common-core",
       "casehub-engine-ledger",
       "casehub-engine-persistence-memory",
+      "casehub-engine-rest-core",
       "casehub-engine-runtime-core",
       "casehub-engine-scheduler-quartz",
       "casehub-engine-testing",
