@@ -3453,6 +3453,15 @@ print(f'Stripped internal deps from {c} packages')</argument>
 </plugins>
   </build>
 
+  <dependencies>
+    <dependency>
+      <groupId>org.jboss.logmanager</groupId>
+      <artifactId>jboss-logmanager</artifactId>
+      <version>3.1.1.Final</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
   <distributionManagement>
     <repository>
       <id>github</id>
