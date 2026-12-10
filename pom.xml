@@ -3364,6 +3364,13 @@
             <forkedProcessTimeoutInSeconds>600</forkedProcessTimeoutInSeconds>
             <argLine>-Djava.util.logging.manager=org.jboss.logmanager.LogManager</argLine>
           </configuration>
+          <dependencies>
+            <dependency>
+              <groupId>org.jboss.logmanager</groupId>
+              <artifactId>jboss-logmanager</artifactId>
+              <version>3.1.1.Final</version>
+            </dependency>
+          </dependencies>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
