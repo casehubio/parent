@@ -3362,6 +3362,7 @@
           <configuration>
             <rerunFailingTestsCount>2</rerunFailingTestsCount>
             <forkedProcessTimeoutInSeconds>600</forkedProcessTimeoutInSeconds>
+            <argLine>-Djava.util.logging.manager=org.jboss.logmanager.LogManager</argLine>
           </configuration>
         </plugin>
         <plugin>
