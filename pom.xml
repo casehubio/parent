@@ -3460,6 +3460,10 @@ print(f'Stripped internal deps from {c} packages')</argument>
       <version>3.1.1.Final</version>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>jakarta.json</groupId>
+      <artifactId>jakarta.json-api</artifactId>
+    </dependency>
   </dependencies>
 
   <distributionManagement>
