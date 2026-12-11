@@ -1,6 +1,6 @@
 # YAML Walkthrough — From Agent Identity to Situation Awareness
 
-CaseHub is an enterprise Java platform with 500+ modules. Domain experts
+CaseHub is an enterprise Java platform with 800+ modules. Domain experts
 never see that Java. They declare intent in YAML — cases, agents,
 routing, reconciliation, monitoring — and the platform handles execution,
 accountability, and learning.

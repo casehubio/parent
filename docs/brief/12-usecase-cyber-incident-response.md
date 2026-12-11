@@ -283,7 +283,7 @@ Trust & Accountability Ledger. None was designed for SOC. All compose
 through CDI wiring and YAML case definitions.
 
 The SOC application itself is 272 Java files across 2 Maven modules.
-The platform it stands on is 500+ modules. The ratio tells the story:
+The platform it stands on is 800+ modules. The ratio tells the story:
 domain-specific code is thin because the platform provides the hard
 parts — accountability, trust, learning, orchestration, reconciliation
 — as shared infrastructure.

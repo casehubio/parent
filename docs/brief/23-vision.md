@@ -8,7 +8,7 @@ current work lands.*
 ## The Shape of What's Coming
 
 CaseHub today covers the full lifecycle from declaration to
-operations. The platform already works — 28 product repos, 500+
+operations. The platform already works — 31 product repos, 800+
 modules, proven domain applications in AML, clinical trials, security
 operations, and financial trading. What follows is not a feature
 wishlist. It is the convergence of work already in progress, visible
