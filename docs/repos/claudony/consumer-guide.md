@@ -110,6 +110,7 @@ A separate Qhorus MCP endpoint at `POST /qhorus` exposes 40+ agent mesh tools (c
 | `POST` | `/api/peers/{id}/ping` | Ping a peer |
 | `GET` | `/api/peers/{id}/sessions` | Get sessions from a specific peer |
 | `POST` | `/api/peers/generate-fleet-key` | Generate a fleet key |
+| `GET` | `/api/claudony/pools` | Pool management (list, detail, sessions, suspend, resume, destroy) |
 
 #### WebSocket
 
@@ -190,6 +191,64 @@ claudony.casehub.mesh-participation=active
 
 ---
 
+## Agent Pool Management
+
+Claudony manages agent sessions through a capacity-bounded pool. Sessions are stateful -- they carry conversation history, working directory, and file state. The pool uses suspend/resume semantics (not create/destroy) so conversation context survives across work assignments.
+
+### Lifecycle
+
+```
+acquire() ──► ACTIVE ──► close() ──► SUSPENDED ──► resume() ──► ACTIVE
+                                         │
+                                    destroy() ──► removed from pool
+```
+
+- **ACTIVE** -- session has a live tmux process, consumes pool capacity
+- **SUSPENDED** -- tmux process killed, conversation state on disk, resumes in 1-3s via `claude -c <conversation-id>`
+
+### Key Classes
+
+| Class | Module | Purpose |
+|---|---|---|
+| `AgentSessionManager` | `claudony-casehub` | Pool lifecycle: acquire/suspend/resume/destroy. CDI-injectable via `@Inject` |
+| `ClaudonyAgentBackend` | `claudony-casehub` | Platform `AgentBackend` implementation. Produces `AgentSessionManager` for CDI |
+| `AgentPoolConfig` | `claudony-casehub` | `@ConfigMapping` for pool capacity: `min-active`, `max-active` |
+| `AgentPoolStatus` | `claudony-casehub` | Snapshot record: min, max, active, idle, total, health |
+| `ManagedSession` | `claudony-casehub` | Session identity, working directory, conversation ID, eviction metadata |
+| `SessionOperations` | `claudony-casehub` | SPI for tmux operations (create, suspend, resume, destroy, memoryBytes) |
+| `WorkingDirPolicy` | `claudony-casehub` | Concurrency policy: `EXCLUSIVE` (default), `SHARED_READ`, `BRANCH_ISOLATED` (not yet implemented) |
+
+### Eviction
+
+When pool capacity is reached (`activeCount >= maxActive`), the session with the highest eviction score is suspended. Score: `(idleSeconds + 1) * (1 + memoryMB / 100)` -- memory amplifies idle time. Sessions within the `minActive` floor are eviction-immune.
+
+### REST Endpoint
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/claudony/pools` | Pool status, capacity, sessions (`@Authenticated`) |
+
+### CDI Injection
+
+Downstream projects can inject the session manager directly:
+
+```java
+@Inject AgentSessionManager sessionManager;
+
+ManagedSession session = sessionManager.acquireSession("reviewer", "/workspace/pr-42");
+// ... use session ...
+sessionManager.suspendSession(session.instanceId());
+```
+
+### Configuration
+
+```properties
+claudony.agent-pool.min-active=0        # pre-warm floor (eviction-immune)
+claudony.agent-pool.max-active=10       # capacity ceiling
+```
+
+---
+
 ## Session Expiry
 
 Idle sessions are cleaned up by `SessionIdleScheduler` (`@Scheduled every 5m`). Three pluggable expiry policies:
@@ -240,6 +299,8 @@ claudony.server.url=http://localhost:7777
 claudony.claude-command=claude
 claudony.default-working-dir=~/claudony-workspace
 claudony.peers=                      # comma-separated peer URLs for fleet
+claudony.agent-pool.min-active=0     # pre-warm floor (eviction-immune)
+claudony.agent-pool.max-active=10    # capacity ceiling
 ```
 
 ### Persistence
@@ -284,7 +345,7 @@ PostgreSQL required for all environments. Qhorus data (channels, messages, ledge
 | Terminal multiplexer | tmux |
 | Terminal emulator (browser) | xterm.js |
 | Frontend | TypeScript, Lit 3, Quinoa + esbuild |
-| UI components | `@casehubio/mosaic-channel-activity`, `@casehubio/pages-ui-tokens` |
+| UI components | `@casehubio/agency-ui-channel-activity`, `@casehubio/pages-ui-tokens` |
 | Auth | quarkus-security-webauthn + custom ApiKeyAuthMechanism |
 | MCP | quarkus-mcp-server-http (1.11.1) |
 | Build | Maven (`mvn`, not `./mvnw`) |
@@ -299,7 +360,7 @@ Two pages served by Quarkus:
 - **`/app/index.html`** -- Fleet home: session panel (grid/table view toggle), fleet panel, mesh panel
 - **`/app/session.html`** -- Terminal page: xterm.js terminal with compose overlay; case-bound sessions get the full workbench (channel nav, feed, input, task/correlation/artifact panels)
 
-The workbench (`claudony-workbench.ts`) is dynamically loaded when a session has a `caseId`. It composes `<channel-feed>` and `<channel-input>` from `@casehubio/mosaic-channel-activity` and owns SSE lifecycle, cursor persistence, case context, and commitments.
+The workbench (`claudony-workbench.ts`) is dynamically loaded when a session has a `caseId`. It composes `<channel-feed>` and `<channel-input>` from `@casehubio/agency-ui-channel-activity` and owns SSE lifecycle, cursor persistence, case context, and commitments.
 
 ### Responsive Design
 

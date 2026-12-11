@@ -17,14 +17,14 @@ Any Quarkus app that depends on `casehub-eidos` can register agents with structu
 
 | artifactId | When to use | What you get |
 |---|---|---|
-| `casehub-eidos-api` | Always -- compile dependency | Domain types: `AgentDescriptor`, `AgentCapability`, `AgentDisposition`, `AgentGoal`, `AgentConstraint`, `AgentMatch`, `AgentQuery`, `AgentRegistry`, `AgentSelector`, `SelectionContext`, `CapabilityHealth`, `SystemPromptRenderer`, `VocabularyRegistry`, `TemplateRegistry`, `DispositionHealth`, `DispositionEvolution`, `AgentStateStore`, `BehavioralSignalStore`, `DispositionSignalStore`. SPIs in `api.spi`: `AgentDescriptorRegistrar`, `VocabularyRegistrar`, `TemplateRegistrar`. Utilities: `CapabilityResolver`, `BehavioralExpectations`, `AgentDescriptorComparator`, `DisplayTermResolver`. Sealed types: `MatchDegree`, `CapabilityStatus`, `AgentSelection`, `DispositionStatus`, `EvolutionResult`. Enums: `EscalationKind`. Pure Java + `casehub-platform-api` (for `ModelQuery`), no CDI. |
+| `casehub-eidos-api` | Always -- compile dependency | Domain types: `AgentDescriptor`, `AgentCapability`, `AgentDisposition`, `AgentGoal`, `AgentConstraint`, `AgentMatch`, `AgentQuery`, `AgentRegistry`, `AgentSelector`, `SelectionContext`, `CapabilityHealth`, `SystemPromptRenderer`, `PromptAssembler`, `VocabularyRegistry`, `TemplateRegistry`, `DispositionHealth`, `DispositionEvolution`, `AgentStateStore`, `BehavioralSignalStore`, `DispositionSignalStore`. SPIs in `api.spi`: `AgentDescriptorRegistrar`, `VocabularyRegistrar`, `TemplateRegistrar`, `PromptContributor`. Utilities: `CapabilityResolver`, `BehavioralExpectations`, `AgentDescriptorComparator`, `DisplayTermResolver`. Sealed types: `MatchDegree`, `CapabilityStatus`, `AgentSelection`, `DispositionStatus`, `EvolutionResult`. Enums: `EscalationKind`, `NeighborRelation`, `PromptTier`. Records: `Collaborator`, `PromptBlock`, `AssembledPrompt`. SPIs: `RuntimeCollaborationQuery`. Pure Java + `casehub-platform-api` (for `ModelQuery`), no CDI. |
 | `casehub-eidos` | Always -- runtime dependency | Quarkus extension: CDI registry, health implementations, renderer, JPA persistence, Flyway migrations. `@DefaultBean` for all SPIs. |
-| `casehub-eidos-memory` | Tests and prototyping | `@Alternative @Priority(1)` in-memory implementations: `InMemoryAgentRegistry`, `InMemoryTemplateRegistry`, `InMemoryAgentStateStore`, `InMemoryBehavioralSignalStore` (per-signal TTL via `@ConfigProperty`), `InMemoryDispositionSignalStore` (ConcurrentHashMap + AtomicInteger, no TTL), `InMemoryRenderedPromptCache`. Activate by adding as dependency. |
+| `casehub-eidos-memory` | Tests and prototyping | `@Alternative @Priority(1)` in-memory implementations: `InMemoryAgentRegistry`, `InMemoryTemplateRegistry`, `InMemoryAgentStateStore`, `InMemoryBehavioralSignalStore` (per-signal TTL via `@ConfigProperty`), `InMemoryDispositionSignalStore` (ConcurrentHashMap, record key, atomic per-entry decay), `InMemoryRenderedPromptCache`. Activate by adding as dependency. |
 | `casehub-eidos-vocab` | Optional -- domain vocabularies | Well-known vocabularies: `SvoTerm`, `ConscientiousnessTerm`, `CasehubSlotTerm`, `BelbinTerm` (9 team roles), `DiscTerm` (4 DISC types, `axisExactMatch`), `ThomasKilmannTerm` (5 conflict modes), `CasehubCapabilityTerm` (hierarchical capability taxonomy), `JungianFunctionTerm` (8 cognitive functions with `axisExactMatch`, `shadow()`, `opposite()`, `compatibleAuxiliaries()`), `MbtiTypeTerm` (16 MBTI types with `specializes()` to `JungianFunctionTerm`, `defaultProfile()`), `JungianEvolutionType` (4 JPAF reflection types), `ModelTierTerm` (4 LLM model tiers with linear subsumption FLAGSHIP→STANDARD→FAST, EMBEDDING standalone), `ArchetypeTerm` (48 sub-archetypes in 12 families from Hartwell & Chen, with `family()`, `validAdjectives()`, `invalidAdjectives()`), `ArchetypeFamily` (12 families grouped by 4 motivation quadrants), `ArchetypeCompatibility` (framework-to-archetype mapping), `ArchetypeResolver` (set-intersection archetype derivation). All optional -- consumers define their own vocabularies. |
 | `casehub-eidos-annotations` | Optional -- annotation-driven identity | Quarkus extension: `@Identity` (+ `weightsFingerprint`, `modelVersion`), `@Disposition` (+ `@DispositionWeight[]` weighted profiles, `mbtiType`, `enneagramType`, `@AxisVocabulary[]`), `@AgentGoals`, `@AgentConstraints` generate `AgentDescriptorRegistrar` beans at build time. `@AgentCapabilityDef` (repeatable, full capability metadata with `@EpistemicDomain`) — merge semantics with `@Discoverable` (union, name collision → build error). `@AgentTemplateRef` (repeatable, with `@TemplateArg`). `@ExtensionData` (with `@ExtensionEntry` for flat key-value extension data). Build-time validation: NaN guards, range checks, duplicate detection, orphan warnings. Depends on `casehub-eidos`. |
 | `casehub-eidos-routing` | Optional -- engine-aware selection | `EngineAwareAgentSelector` `@Alternative @Priority(1)`. Bridges `AgentMatch` → `AgentCandidate` → `AgentRoutingStrategy`. Requires `casehub-engine-api` on classpath. Displaces `SimpleAgentSelector` via CDI priority. Add when deploying with casehub-engine for trust-maturity-model-compliant selection. |
 | `casehub-eidos-org-api` | Optional -- org model compile dependency | Organizational model types: `OrganizationalUnit`, `AgentRelationship`, `Membership`, `RelationshipKind`, `RelationshipScope`, `AttestationGrant`, `OrgQuery`, `OrgRegistry` SPI, `OrgRegistrar` SPI, `OrgStructure` DSL. Pure Java + `casehub-platform-api` (for `ModelQuery`), no CDI. |
-| `casehub-eidos-org` | Optional -- org model runtime | `OrgBootstrap` (startup registrar discovery), `OrgGoalCompiler` (desiredstate integration), `ClasspathYamlOrgRegistrar` (META-INF/eidos/organization.yaml), YAML Jackson module. |
+| `casehub-eidos-org` | Optional -- org model runtime | `OrgBootstrap` (startup registrar discovery), `OrgGoalCompiler` (desiredstate integration), `ClasspathYamlOrgRegistrar` (META-INF/eidos/organization.yaml), YAML Jackson module. Trust relevance: `OrgProximityRelevanceFactor` (attestation relevance via org distance), `OrgDistanceAttestationEnricher` (write-time org distance snapshot). Requires `casehub-ledger-api` on classpath. |
 | `casehub-eidos-org-memory` | Tests and prototyping | `@Alternative @Priority(1)` `InMemoryOrgRegistry` with cycle detection. Activate by adding as dependency. |
 | `casehub-eidos-org-annotations` | Optional -- annotation-driven org structure | Quarkus extension: `@OrgUnit`, `@OrgMembers`, `@Supervises` (repeatable), `@OrgRelationships` generate `OrgRegistrar` beans at build time. Depends on `casehub-eidos-org`. |
 | `casehub-eidos-graph` | Optional -- knowledge graph | Graph SPIs: `AgentGraphStore` (write task/outcome/attestation events), `AgentGraphQuery` (read agent history, rank agents by outcome), `AgentGraphBackfill` (ledger ingestion), `TaskSemanticEnricher` (application-tier enrichment). JPA persistence with Flyway V3. Activates by classpath presence. |
@@ -43,13 +43,14 @@ Structured agent identity record with these fields:
 - **Slot:** open `String` -- domain-defined (e.g. `"planner"`, `"reviewer"`). Platform never constrains.
 - **Archetype:** optional `String` -- personality identity from the Hartwell & Chen archetype vocabulary (e.g. `"detective"`, `"mentor"`, `"engineer"`). Open string following the slot pattern. Auto-derived from personality framework values at registration time when not set explicitly.
 - **Archetype Adjectives:** `List<String>` -- optional personality refinement adjectives (e.g. `["meticulous", "persistent"]`). Must be empty when archetype is null. Max 10 adjectives, 50 chars each.
-- **Avatar:** optional `String` -- compact visual identity code (e.g. `"mythic:P1B"`) or external image URL (`"https://..."`). Auto-derived from archetype at registration time when not set explicitly. Collection codes are rendered client-side from SVG part libraries; external URLs are rendered as `<img>`. Max 500 chars. See mosaic#167.
+- **Avatar:** optional `String` -- compact visual identity code (e.g. `"mythic:P1B"`) or external image URL (`"https://..."`). Auto-derived from archetype at registration time when not set explicitly. Collection codes are rendered client-side from SVG part libraries; external URLs are rendered as `<img>`. Max 500 chars. See blocks-ui#167.
 - **Capabilities:** `List<AgentCapability>` -- what the agent can do. Names must be unique within a descriptor.
 - **Disposition:** `AgentDisposition` -- behavioural profile with weighted multi-valued axes.
 - **Goals:** `List<AgentGoal>` -- standing, identity-level goals (BDI-inspired). Unique names enforced.
 - **Constraints:** `List<AgentConstraint>` -- operational limits with severity (HARD/SOFT). Unique names enforced.
 - **Briefing:** free-text field for holistic personality prose (supports newlines).
 - **Templates:** `List<TemplateRef>` -- references to reusable prose templates with variable substitution.
+- **Provider Configs:** `List<ProviderConfig>` -- optional provider-specific configuration. Each `ProviderConfig` has a `providerName` (String, required) and `config` (Map<String, String>, optional). Provider names must be unique within a descriptor (max 10). Use to bind agents to runtime infrastructure: e.g. Claudony pool bindings (`providerName: claudony`, `config: {pool: my-pool}`). Rendered in A2A_CARD only, suppressed in MARKDOWN/PROSE.
 - **Extension Data:** `Map<String, Object>` -- optional, application-owned configuration bag. Supports nested maps, lists, and primitives. Never rendered in prompts. Use reverse-domain key convention (e.g. `io.casehub.manor.socialConfig`). Max estimated size: 64KB. Declare via YAML (full nested structures) or `@ExtensionData` annotation (flat key-value pairs).
 - **Tenancy:** `tenancyId` is always required. All operations are tenancy-scoped.
 
@@ -104,6 +105,24 @@ SPI for register, findById, and find(AgentQuery).
 - `findById(agentId, tenancyId)` -- exact lookup, returns `Optional<AgentDescriptor>`
 - `find(AgentQuery)` -- returns `List<AgentMatch>`, each carrying the matched `AgentDescriptor` + nullable `ResolvedCapability` (the declared capability that matched and the OWLS-MX `MatchDegree`). Results ordered by match quality (Exact > Plugin > Specialization) when capability is queried.
 
+### Effective (Composed) Identity
+
+`EffectiveAgentResolver` returns the agent descriptor with all registered overlays applied -- lived personality evolution, and any other composition participants.
+
+```java
+@Inject EffectiveAgentResolver resolver;
+
+// Composed view -- authored + overlays
+Optional<AgentDescriptor> effective = resolver.resolve("agent-id", "tenant-id");
+
+// Authored view -- registry only, no overlays
+Optional<AgentDescriptor> authored = agentRegistry.findById("agent-id", "tenant-id");
+```
+
+Use `resolve()` when you need the agent's current effective identity (prompt rendering, dispatch decisions). Use `findById()` when you need the authored baseline (re-registration, admin, boot path).
+
+When no overlays are registered, `resolve()` returns the authored descriptor unchanged.
+
 ### AgentQuery
 
 Query builder with factory methods:
@@ -115,9 +134,13 @@ Query builder with factory methods:
 | `bySlotAndCapability(slot, capabilityName, tenancyId)` | Both slot and capability |
 | `byCapabilityAndDomain(capabilityName, taskDomain, tenancyId)` | Capability + domain pre-filter (agents whose `excludedDomains` contain the taskDomain are filtered out) |
 | `byGoal(goalName, tenancyId)` | Goal name (exact match, no subsumption) |
+| `byProximity(capabilityName, maxDepth, tenancyId)` | Capability space neighbors within `maxDepth` hierarchy levels (exact matches excluded) |
+| `byProximityAndDomain(capabilityName, maxDepth, taskDomain, tenancyId)` | Proximity + domain pre-filter |
 | `all(tenancyId)` | All descriptors in tenancy |
 
 `tenancyId` is always required -- all queries are tenancy-scoped.
+
+**Proximity queries:** `byProximity` finds agents whose vocabulary-grounded capabilities are within `maxDepth` levels in the hierarchy. Exact matches are excluded (proximity means "nearby", not "identical"). Only vocabulary-grounded capabilities participate -- ungrounded capabilities have no proximity concept. Results carry `ResolvedCapability` with `MatchDegree` (Plugin or Specialization with depth). Results ordered by match quality.
 
 ### CapabilityHealth
 
@@ -174,6 +197,31 @@ SPI: `render(AgentDescriptor, AgentPromptContext)` returns `RenderedPrompt(conte
 
 **Caching:** `RenderedPromptCache` SPI enables prompt caching. `descriptorHash` and `contextHash` on `RenderedPrompt` enable cache invalidation.
 
+### PromptAssembler
+
+SPI: `assemble(AgentDescriptor, AgentPromptContext)` returns `AssembledPrompt(systemPrompt, userMessage)`. Use instead of `SystemPromptRenderer.render()` when the agent needs tagged blocks (cognitive state, commands, conversation).
+
+**How it works:** Collects blocks from the existing renderer (IDENTITY tier) and all `PromptContributor` SPI implementations. Sorts by `PromptTier` (IDENTITY → COGNITIVE → COMMAND → CONVERSATION), then by salience (descending, default 0.0) within tier. Routes: IDENTITY tier → `systemPrompt`, all others → `userMessage`. Tagged blocks render as `[TAG]\ncontent`; untagged blocks render as bare content. Blocks separated by `\n\n`. Fail-open: if a contributor throws, it is logged and skipped.
+
+**When to use:** Apps with cognitive agents (neocortex integration). Apps without cognitive agents continue using `SystemPromptRenderer.render()`.
+
+### PromptContributor (SPI)
+
+Implement to inject blocks into the tagged prompt assembly. CDI-discovered via `Instance<PromptContributor>`.
+
+```java
+@FunctionalInterface
+public interface PromptContributor {
+    List<PromptBlock> contribute(AgentDescriptor descriptor, AgentPromptContext context);
+}
+```
+
+Each block carries a `PromptTier` determining its position and destination. Use `PromptBlock` convenience factories: `identity(content)`, `cognitive(tag, content)`, `command(content)`, `conversation(content)`. Contributors needing request-scoped state inject it via CDI `@RequestScoped` beans internally.
+
+### PromptBlock and PromptTier
+
+`PromptBlock(PromptTier tier, String tag, float salience, String content)` -- the universal unit of prompt content. `PromptTier` enum: `IDENTITY` (system prompt), `COGNITIVE` (user message, absorb), `COMMAND` (user message, execute), `CONVERSATION` (user message, respond). `tier.isSystemPrompt()` returns true for IDENTITY only.
+
 ### VocabularyRegistry
 
 SPI for term registration, resolution, hierarchy, and cross-vocabulary equivalence.
@@ -222,6 +270,36 @@ Reusable prose fragments for agent system prompts:
 
 Utility for drift detection between desired and actual descriptors. `compare(AgentDescriptor desired, AgentDescriptor actual)` returns `ComparisonResult(List<FieldDrift>)` -- empty list means match. Compares 19 top-level fields, 7 disposition fields, 10 per-capability fields, 3 per-goal fields, and 3 per-constraint fields.
 
+### AgentSelector
+
+SPI for selecting the best agent from `AgentRegistry.find()` results. Inject `AgentSelector` and call `select(List<AgentMatch>, SelectionContext)` -- returns sealed `AgentSelection`:
+
+- `Selected(agent, resolvedCapability, trustScore, diversityBonus, reason)` -- best agent found
+- `NoneQualified(reason)` -- no candidates passed health/trust filters
+- `Escalated(capabilityName, kind, reason)` -- borderline stalemate or no qualified agent
+
+```java
+@Inject AgentSelector selector;
+
+var matches = registry.find(AgentQuery.byCapabilityAndDomain("summarize", "legal", "tenancy-1"));
+var selection = selector.select(matches, new SelectionContext("tenancy-1", "summarize", "legal"));
+switch (selection) {
+    case AgentSelection.Selected s -> log.info("Selected {} (score {}, diversity bonus {})",
+            s.agent().agentId(), s.trustScore(), s.diversityBonus());
+    case AgentSelection.NoneQualified nq -> log.warn("No agents: {}", nq.reason());
+    case AgentSelection.Escalated e -> log.warn("Escalated: {}", e.reason());
+}
+```
+
+**Default:** `SimpleAgentSelector` -- health filter, trust scoring via `TrustScoreSource` (ledger), diversity bonus from `DiversityAssessmentSource`. Displaced by `EngineAwareAgentSelector` when `casehub-eidos-routing` is on the classpath.
+
+**Diversity bonus** rewards agents whose trust evidence comes from diverse sources. Two components:
+
+1. **Unit diversity** -- evidence from multiple, structurally distant org units
+2. **Actor type diversity** -- evidence from different mechanism types (HUMAN, AGENT, SYSTEM) weighted by epistemic independence and scaled by count evenness
+
+The bonus is additive to the trust score and typically small (0.0--0.05 range), acting as a tiebreaker among similarly-trusted agents. The bonus only activates when a `DiversityAssessmentSource` CDI bean is resolvable (e.g. via `casehub-eidos-memory` or a persistent implementation). Without one, the bonus is always 0.0.
+
 ---
 
 ## Knowledge Graph (casehub-eidos-graph)
@@ -229,11 +307,25 @@ Utility for drift detection between desired and actual descriptors. `compare(Age
 Optional module providing agent task and outcome tracking:
 
 - `AgentGraphStore` -- write interface: `recordTask(AgentTask)`, `recordOutcome(AgentTaskId, AgentOutcome)`, `linkAttestation(AgentTaskId, AttestationRef)`
-- `AgentGraphQuery` -- read interface: `agentHistory(agentId, tenancyId)`, `historyByCapability(agentId, capabilityTag, tenancyId)`, `topAgentsByOutcome(capabilityTag, taskDomain, tenancyId, limit)` (Wilson lower bound ranking), `attestationsFor(agentId, tenancyId)`
+- `AgentGraphQuery` -- read interface: `agentHistory(agentId, tenancyId)`, `historyByCapability(agentId, capabilityTag, tenancyId)`, `topAgentsByOutcome(capabilityTag, taskDomain, tenancyId, limit)` (Wilson lower bound ranking), `attestationsFor(agentId, tenancyId)`, `coActiveAgents(externalRef, tenancyId)` (agents with in-progress tasks sharing the same externalRef)
 - `AgentGraphBackfill` -- ledger ingestion: `backfillAgent(agentId, tenancyId)`, `backfillAll(tenancyId)`, `backfillDelta(tenancyId, since)`
 - `TaskSemanticEnricher` -- application-tier enrichment: `dispositionAxes(capabilityTag, taskDomain)`, `semanticallyEquivalent(domainA, domainB)`, `significance(capabilityTag, taskDomain)`
 
 Activates by classpath presence. JPA-backed with Flyway V3 migration. Runtime provides `NoOp*` `@DefaultBean` implementations for all four SPIs when the graph module is absent.
+
+---
+
+## Runtime Collaboration (RuntimeCollaborationQuery)
+
+SPI for querying runtime collaboration topology -- which agents are currently cooperating and how.
+
+- `collaborators(agentId, tenancyId)` -- returns `List<Collaborator>`, each carrying the agent ID, collaboration relations, and affinity score
+
+**Collaborator** record: `agentId`, `tenancyId`, `Set<NeighborRelation>`, `double affinity` (0.0--1.0).
+
+**NeighborRelation** enum: `COACTIVE` (working on the same case simultaneously), `SHARED_INTEREST` (attending to the same context keys), `SHARED_SIGNAL` (depositing/reading the same signals), `COMPLEMENTARY` (filling different roles in the same team).
+
+Runtime provides a `NoOp` `@DefaultBean` that returns empty lists. Engine provides the real implementation via stigmergy-based team detection.
 
 ---
 
@@ -249,7 +341,67 @@ Optional module providing agent organizational structure -- units, memberships, 
 - `OrgStructure.define(tenancyId)` -- compositional DSL for programmatic org definition.
 - `OrgGoalCompiler` -- maps org POJOs to desiredstate graph for reconciliation.
 
-**Annotations (casehub-eidos-org-annotations):** `@OrgUnit` on a class declares a unit (ID auto-derived from class name); supports `capabilities` (`@AgentCapabilityDef[]`), `goals` (`@AgentGoalDef[]`), `constraints` (`@AgentConstraintDef[]`) reused from eidos-annotations. `@OrgMembers` defines membership list. `@Supervises` (repeatable) declares supervision with optional `scopeDomain`/`scopeCondition`. `@OrgRelationships`/`@OrgRelationshipDef` for other relationship types with structured scope and `@AttestationGrantDef` for attestation grants. Build extension produces `OrgRegistrar` CDI beans.
+**Society types on OrganizationalUnit:** `topology` (open string), `topologyVocabulary`, `authorityModel` (`AuthorityModel` enum: CENTRALISED, DISTRIBUTED, HYBRID, HIERARCHICAL, GRADUATED), `selfDetermination` (0.0--1.0), `policy` (`GroupPolicy` with `FormationRules`, `normativePriority`, `NormSpecificity`, `dissolutionDrainTimeoutMinutes`), `roleSpecs` (`List<RoleSpec>` with cardinality, incompatibility, `RolePolicy` per role, `obligations` and `permissions` as norm identifiers), `missions` (`List<MissionSpec>` with `requiredRoles`, `minCommitters`, `maxCommitters`).
+
+**Topology governance:** `TopologyFamily` enum (DISTRIBUTED, CENTRALISED, INDEPENDENT) classifies topology values into families. `TopologyFamilyClassifier` SPI resolves topology strings to families — `WellKnownTopologyFamilyClassifier` is the `@DefaultBean` mapping swarm/mesh → DISTRIBUTED, hive → CENTRALISED, many → INDEPENDENT.
+
+### Trust Relevance (ledger integration)
+
+When `casehub-ledger-api` is on the classpath, two CDI beans activate automatically:
+
+- `OrgProximityRelevanceFactor` -- implements `AttestationRelevanceFactor`. Reads `"org-distance"` from an attestation's relevance snapshot and maps it via a configurable distance-indexed weight table. Same-unit attestors get full weight (1.0); cross-unit attestors get progressively lower weights.
+- `OrgDistanceAttestationEnricher` -- implements `LedgerAttestationEnricher`. At attestation write time, calls `OrgAwareDispatch.orgDistance()` to compute the LCA hop distance between attestor and scored actor, and stores it in the attestation's relevance snapshot JSON.
+
+**Config:**
+```properties
+# Distance-indexed weight table (last entry repeats for all greater distances)
+# Index 1 = same/parent-child unit, index 2 = sibling units, etc.
+casehub.eidos.trust.relevance.weights=1.0,0.7,0.65,0.6
+```
+
+No org structure on classpath → both beans return NEUTRAL / no-op. No configuration needed to disable.
+
+### Dynamic Group Lifecycle
+
+Groups are runtime instances of `OrganizationalUnit` specs. `GroupLifecycleService` manages the lifecycle:
+
+```java
+@Inject GroupLifecycleService lifecycle;
+
+// Create a group from an org spec
+var group = lifecycle.createGroup("review-team", tenancyId, FormationOrigin.TOP_DOWN);
+// State: FORMING
+
+// Add members and assign roles
+lifecycle.joinGroup(group.instanceId(), "alice", tenancyId);
+lifecycle.adoptRole(group.instanceId(), "alice", "reviewer", tenancyId);
+
+// Activate when role requirements are met
+lifecycle.activateGroup(group.instanceId(), tenancyId);
+// State: ACTIVE — validates minCardinality on all roleSpecs
+
+// Topology changes go through REORGANISING state
+lifecycle.changeTopology(group.instanceId(), "mesh", vocabUri, tenancyId);
+// ACTIVE → REORGANISING → ACTIVE (membership frozen during transition)
+
+// Mission commitment with validation
+lifecycle.commitToMission(group.instanceId(), "alice", "api-v2", tenancyId);
+
+// Dissolve when done
+lifecycle.dissolveGroup(group.instanceId(), tenancyId, "work complete");
+```
+
+**State machine:** PROPOSED → FORMING → ACTIVE → REORGANISING → ACTIVE. Terminal: REJECTED, FAILED, DISSOLVED.
+
+**Validation enforced:**
+- `adoptRole` checks max cardinality and role incompatibility
+- `activateGroup` checks min cardinality across all role specs
+- `commitToMission` checks mission exists on spec, agent holds required role, max committers
+- `fulfillMission` checks min committers before clearing
+
+**SPIs:** `GroupInstanceStore` (persistence), `GroupLifecycleListener` (event callbacks: formation, dissolution, member join/leave, role adoption/release, topology change, state transition).
+
+**Annotations (casehub-eidos-org-annotations):** `@OrgUnit` on a class declares a unit (ID auto-derived from class name); supports `topology`, `topologyVocabulary`, `authorityModel`, `selfDetermination`, `policy` (`@GroupPolicyDef` with `@FormationRulesDef`), `roleSpecs` (`@RoleSpecDef[]` with `@RolePolicyDef[]` and `@PolicyExpectation`), `missions` (`@MissionSpecDef[]`), plus `capabilities` (`@AgentCapabilityDef[]`), `goals` (`@AgentGoalDef[]`), `constraints` (`@AgentConstraintDef[]`) reused from eidos-annotations. `@OrgMembers` defines membership list. `@Supervises` (repeatable) declares supervision with optional `scopeDomain`/`scopeCondition`. `@OrgRelationships`/`@OrgRelationshipDef` for other relationship types with structured scope and `@AttestationGrantDef` for attestation grants. Build extension produces `OrgRegistrar` CDI beans.
 
 ---
 
@@ -295,6 +447,16 @@ No existing installations -- no deployed instances in production. All schema cha
 | `casehub.eidos / disposition.reinforcement-delta` | `0.06` | Per-activation weight increment (JPAF parameter) |
 | `casehub.eidos / disposition.over-reinforcement-threshold` | `0.50` | Effective weight ceiling for dominant function |
 | `casehub.eidos / disposition.decay-factor` | `0.20` | Retention fraction for activation count decay (0.0 = instant reset, 1.0 = no decay) |
+
+### Agent Selection (casehub-eidos runtime)
+
+| Property | Type | Default | Purpose |
+|---|---|---|---|
+| `casehub.eidos.selector.trust-threshold` | Runtime (`@ConfigProperty`) | `0.0` | Minimum trust score for selection |
+| `casehub.eidos.selector.bootstrap-default-score` | Runtime (`@ConfigProperty`) | `0.5` | Trust score for agents with no history |
+| `casehub.eidos.selector.diversity.base-delta` | Runtime (`@ConfigProperty`) | `0.03` | Maximum unit diversity bonus |
+| `casehub.eidos.selector.diversity.target-units` | Runtime (`@ConfigProperty`) | `4` | Distinct unit count for full breadth credit |
+| `casehub.eidos.selector.diversity.actor-type-delta` | Runtime (`@ConfigProperty`) | `0.02` | Maximum actor type diversity bonus |
 
 ### Build-Time
 

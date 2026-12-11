@@ -72,7 +72,7 @@ Provider modules extend common types only for fields that have no cross-vendor e
 | `mcp` | `casehub-iot-mcp` | -- | `IoTDeviceMcpTool @ApplicationScoped` -- 4 MCP tools (`iot_get_devices`, `iot_get_state`, `iot_send_command`, `iot_get_history`). Library module. Host-agnostic: injects `DeviceRegistry`, `Instance<DeviceProvider>`, `Instance<DeviceStateHistoryProvider>`, `Event<IoTCommandAuditEvent>`, `McpIdentityContext`. All methods `@Blocking` + `@RolesAllowed(IoTRoles.VIEWER/OPERATOR)`. Tenancy-filtered via `McpIdentityContext` (graceful fallback for unsecured hosts). |
 | `webapp-api` | `casehub-iot-webapp-api` | L7 | Reusable IoT ganglia (`TemperatureThresholdGanglion`, `PowerAnomalyGanglion`, `MotionAtTimeGanglion`, `LockStateGanglion`, `DeviceUnavailableGanglion`), case descriptors (`HvacAnomalyCaseDescriptor`, `SafetyAlertCaseDescriptor`, `SecurityAlertCaseDescriptor`, `GenericResponseCaseDescriptor`), worker functions (`DeviceCommandWorkerFunction`, `HumanDecisionWorkerFunction`), `IoTActionRiskClassifier`, `DismissalGangliaObserver`, REST request/response records, CBR classes (`IoTCbrFeatureSchemas`, `IoTCbrFeatureExtractors`, `IoTCbrRetrievalService`, `ResolutionConfidence`, `ResolutionSuggestion`, `SuppressionEvaluator`, `WorkItemPredictionService`, `WorkItemFeatureExtractor`), AI resolution records (`AiResolutionPlan`, `AiResolutionPromptBuilder`, `PlannedActionSpec`, `ExecutedActionResult`, `AiEscalationContext`). Tier 1 -- no JPA, no Quarkus runtime. |
 | `webapp-drools` | `casehub-iot-webapp-drools` | L8 | DroolsCEP temporal pattern ganglia: `SustainedTemperatureRiseGanglion`, `MultiRoomMotionGanglion`. Event types: `TemperatureReading`, `MotionEvent`. Extractors: `TemperatureReadingExtractor`, `MotionEventExtractor`. Activates by classpath presence. |
-| `webapp` | `casehub-iot-webapp` | L9 | Standalone Quarkus app -- operational console. REST resources: `DeviceResource`, `CaseResource`, `SituationResource`, `WorkItemResource`, `HealthResource`, `ProviderResource`, `BridgeResource`, `DeviceSseResource`. Case engine wiring: `HvacAnomalyCaseHub`, `SafetyAlertCaseHub`, `SecurityAlertCaseHub`, `GenericResponseCaseHub`, `IoTCaseInputContributor`. CBR: `IoTCbrSchemaRegistration`, `IoTCbrRetrievalServiceProducer`, `CbrRetentionJob`, `WorkItemPredictionServiceProducer`, `WorkItemOutcomeRecorder`. Persistence: `JpaDeviceStateHistoryProvider`, `IoTDeviceStateHistoryEntity`, `IoTCaseCommandLogEntity`, `IoTSituationDefinitionEntity`, `StateHistoryRetentionJob`, `SuppressionLogEntry`. AI resolution: `IoTAiResolutionAgent`, `IoTAiResolutionConfig`, `IoTCbrReEvaluationObserver`. Triage: `IoTQueueViewInitializer`, `IoTTriageConfig`. Suppression: `IoTSuppressionProducer`, `SuppressionConfigMapping`, `SuppressionLogObserver`. Observer: `StateChangeHistoryObserver`. Situation: `JpaRuntimeSituationDefinitionProvider`. TypeScript pages via Quinoa. Three-datasource Flyway layout. |
+| `webapp` | `casehub-iot-webapp` | L9 | Standalone Quarkus app -- operational console. REST resources: `DeviceResource`, `CaseResource`, `SituationResource`, `WorkItemResource`, `HealthResource`, `ProviderResource`, `BridgeResource`, `DefaultIoTDeviceApi`. Case engine wiring: `HvacAnomalyCaseHub`, `SafetyAlertCaseHub`, `SecurityAlertCaseHub`, `GenericResponseCaseHub`, `IoTCaseInputContributor`. CBR: `IoTCbrSchemaRegistration`, `IoTCbrRetrievalServiceProducer`, `CbrRetentionJob`, `WorkItemPredictionServiceProducer`, `WorkItemOutcomeRecorder`. Persistence: `JpaDeviceStateHistoryProvider`, `IoTDeviceStateHistoryEntity`, `IoTCaseCommandLogEntity`, `IoTSituationDefinitionEntity`, `StateHistoryRetentionJob`, `SuppressionLogEntry`. AI resolution: `IoTAiResolutionAgent`, `IoTAiResolutionConfig`, `IoTCbrReEvaluationObserver`. Triage: `IoTQueueViewInitializer`, `IoTTriageConfig`. Suppression: `IoTSuppressionProducer`, `SuppressionConfigMapping`, `SuppressionLogObserver`. Observer: `StateChangeHistoryObserver`. Situation: `JpaRuntimeSituationDefinitionProvider`. TypeScript pages via Quinoa. Three-datasource Flyway layout. |
 
 ---
 
@@ -216,7 +216,7 @@ Dual-trail pattern:
 | Resource | Base Path | Key Operations |
 |----------|-----------|----------------|
 | `DeviceResource` | `/api/devices` | List (with filters), get by ID, dispatch command, state history |
-| `DeviceSseResource` | `/api/devices/stream` | SSE stream -- initial snapshot + replace operations on state changes |
+| `DefaultIoTDeviceApi.streamDevices()` | `/api/devices/stream` | `@PlatformStream` SSE -- initial snapshot + replace operations on state changes |
 | `CaseResource` | `/api/cases` | List, get detail, get CBR suggestions, accept suggestion |
 | `SituationResource` | `/api/situations` | CRUD definitions, list active, dismiss, get suggestions, suppression history/stats/override |
 | `WorkItemResource` | `/api/workitems` | List, claim, complete, get outcome prediction |
@@ -324,6 +324,55 @@ Three datasource layout with Flyway migrations:
 
 ---
 
+## Desired State Architecture
+
+### Desiredstate Module (`casehub-iot-desiredstate`)
+
+Bridges `casehub-desiredstate` runtime to IoT device operations:
+
+- **`IoTGoalCompiler`** -- compiles `IoTGoals` (devices + ordering) into a `DesiredStateGraph`. Two-node model: `PhysicalDeviceSpec` (HumanGating.ALL) + `DeviceConfigSpec` (HumanGating.NONE) per physical device. Non-physical devices get a single config node.
+- **`IoTActualStateAdapter`** -- reads current device state from `DeviceRegistry`, compares against desired via `CapabilityNormalizer`.
+- **`IoTNodeProvisioner`** -- dispatches device commands via `DeviceProvider`.
+- **`IoTDriftPolicy`** -- three-tier drift evaluation: hard constraints (LOCK, CAMERA -- always reconcile), per-device exemptions, per-DeviceClass exemptions. Default class exemptions: LIGHT, THERMOSTAT, FAN, COVER, MEDIA_PLAYER at 30-minute `OnDuration`.
+- **`IoTPresetResolver`** -- loads named preset YAML files from a configurable directory. Handles `import:` composition with last-wins merge. `resolveOverrides()` parses the `overrides:` section for trigger-to-exemption rules.
+- **`TriggerDriftOverrideObserver`** -- CDI async observer that watches `StateChangeEvent` with non-UNKNOWN `TriggerSource`. Matches against the active preset's override rules and proactively grants exemptions via `ExemptionStore` before the reconciliation loop runs. Hard-constrained devices are never exempted.
+- **`ActivePresetRegistry`** -- `ConcurrentHashMap`-backed registry tracking the applied preset (name + override rules) per tenancy. Populated by `DesiredStateDeliveryHandler` and `DefaultIoTPresetApi` on preset apply.
+- **`IoTEventSource`** -- bridges IoT CDI events to the desiredstate `Multi<StateEvent>` stream. Capability changes emit `NodeId.of(deviceId + "-config")`.
+- **`IoTNodeTypes`** -- maps `DeviceClass` to composite `NodeType` values (`device-config/<class>`, `physical-device/<class>`).
+- **`IoTOrderingLoader`** -- loads DeviceClass-level ordering constraints from YAML.
+
+### Preset YAML Format
+
+```yaml
+tenancyId: test-tenant
+import:
+  - base-preset
+devices:
+  - deviceId: light-hallway
+    deviceClass: LIGHT
+    label: Hallway Light
+    config:
+      isOn: false
+ordering:
+  - before: LOCK
+    after: LIGHT
+overrides:
+  - trigger: MOTION
+    source: presence-sensor-1
+    targets: light-hallway
+    revert:
+      mode: DURATION
+      value: 30m
+```
+
+Override rules are active only when their preset is the currently applied preset. `trigger` is a `TriggerSource` enum value. `source` (optional) filters by triggering device. `targets` supports device IDs or location/class paths (e.g. `hallway/LIGHT`). `revert.mode` maps to `RevertCondition` subtypes.
+
+### Scenario Module (`casehub-iot-scenario`)
+
+- **`DesiredStateDeliveryHandler`** -- `DeliveryHandler` SPI implementation for `delivery: desired-state` scenario steps. Compiles goals, runs reconciliation, reports per-device outcomes via `PlaybookBindingEvent`. Populates `ActivePresetRegistry` when applying a preset.
+
+---
+
 ## Testing Infrastructure
 
 ### Mock Providers
@@ -354,6 +403,25 @@ Constants: `DEFAULT_TENANT = "default-tenant"`, `EPOCH = Instant.parse("2026-01-
 ### StateChangeEventPublisher
 
 `@ApplicationScoped` CDI bean. `publish(DeviceEntity before, DeviceEntity after, String providerId)` auto-derives `changedCapabilities` and fires via `Event.fireAsync()`. Returns `CompletionStage<StateChangeEvent>` for test synchronization.
+
+### IoTCorpusSeed (Simulation Corpus)
+
+`IoTCorpusSeed` seeds the platform `SimulationCorpus` for the `@SimulationEligible DeviceProvider` SPI, replacing hand-rolled `MockDeviceProvider` in integration tests.
+
+```java
+var config = MapSimulationConfig.builder()
+        .strategy("device-provider.discover", "sequential")
+        .strategy("device-provider.dispatch", "key-lookup")
+        .build();
+var runtime = new SimulationRuntime(config, new InMemorySimulationCorpus<>());
+IoTCorpusSeed.apply(runtime);
+```
+
+Two qualified names are seeded:
+- `device-provider.discover` — sequential strategy, returns `standard-home.yaml` fixture devices
+- `device-provider.dispatch` — key-lookup by `DeviceCommand.action()`, known actions return `SENT`, unknown returns `FAILED`
+
+The `keyExtractor()` method exposes `DeviceCommand::action` for reuse by custom test configurations.
 
 ---
 
@@ -398,14 +466,14 @@ Single root property: `casehub.iot.tenancy-id` (env var `CASEHUB_IOT_TENANCY_ID`
 | Repo | What it uses |
 |------|-------------|
 | `casehub-life` | Device discovery, state events, command dispatch for household automation |
-| `casehub-ops` | IoT desired-state domain implementation |
+| `casehub-ops` | Shared approval infrastructure (`ApprovalEvaluator`, `PlanStore`) |
 
 ---
 
 ## Current State
 
 - All SPIs are blocking (virtual-thread-aligned per ADR-0005)
-- `DeviceEntity.location()` is nullable -- populated by OpenHAB (from `thing.location()`), null for HA (area registry integration pending)
+- `DeviceEntity.location()` is a nullable `/`-delimited path. **HA:** resolved from area/floor/entity/device registries via REST (2024.6+); configurable prefix via `casehub.iot.homeassistant.location-prefix` (e.g. `home/ground-floor`); area names are slugified (lowercase, spaces→dashes). **OpenHAB:** resolved from semantic model Location group hierarchy (Equipment→Room→Floor→Building); fallback from `thing.location()` in Thing-based resolution
 - Device class vocabulary aligned with Matter Device Type Library -- 11 device types
 - Jackson annotations on `api` for `DeviceTypeIdResolver` polymorphic serialization -- compound type IDs (e.g. `LIGHT:HomeAssistantLight`)
 - Device metadata flows into case working layer via `IoTCaseInputContributor` -- CDI implementation of `CaseInputContributor` SPI (`casehub-ras-api`)

@@ -54,6 +54,18 @@
 
 ### `MAX_PROVIDER` (`int`)
 
+### `MAX_PROVIDER_CONFIGS` (`int`)
+
+### `MAX_PROVIDER_CONFIG_KEY` (`int`)
+
+### `MAX_PROVIDER_CONFIG_VALUE` (`int`)
+
+### `MAX_ROLE_DECLARATIONS` (`int`)
+
+### `MAX_ROLE_NAME` (`int`)
+
+### `MAX_ROLE_VOCABULARY` (`int`)
+
 ### `MAX_SLOT` (`int`)
 
 ### `MAX_TEMPLATE_CONTENT` (`int`)
@@ -97,6 +109,13 @@
 - `name` (`java.lang.String`)
 - `slot` (`java.lang.String`)
 - `tenancyId` (`java.lang.String`)
+
+### `static void validateChars(java.lang.String fieldName, java.lang.String value)`
+
+#### Parameters
+
+- `fieldName` (`java.lang.String`)
+- `value` (`java.lang.String`)
 
 ### `private static void validateField(java.lang.String fieldName, java.lang.String value, int maxLength)`
 

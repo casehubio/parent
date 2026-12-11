@@ -34,6 +34,8 @@ is the evidence-backed replacement that accumulates over time.
 
 ### `qualityHint` (`java.lang.Double`)
 
+### `supportedInteractions` (`java.util.List<java.lang.String>`)
+
 ### `tags` (`java.util.List<java.lang.String>`)
 
 ## Record Components
@@ -62,11 +64,13 @@ is the evidence-backed replacement that accumulates over time.
 
 ### `qualityHint` (`java.lang.Double`)
 
+### `supportedInteractions` (`java.util.List<java.lang.String>`)
+
 ### `tags` (`java.util.List<java.lang.String>`)
 
 ## Constructors
 
-### `public AgentCapability(java.lang.String name, java.lang.String description, java.lang.String capabilityVocabulary, java.lang.Double qualityHint, java.lang.Long latencyHintP50Ms, java.lang.String costHint, java.lang.String modelRef, ModelQuery model, java.util.List<java.lang.String> inputTypes, java.util.List<java.lang.String> outputTypes, java.util.List<java.lang.String> tags, java.util.Map<java.lang.String,java.lang.Double> epistemicDomains, java.util.Set<java.lang.String> excludedDomains)`
+### `public AgentCapability(java.lang.String name, java.lang.String description, java.lang.String capabilityVocabulary, java.lang.Double qualityHint, java.lang.Long latencyHintP50Ms, java.lang.String costHint, java.lang.String modelRef, ModelQuery model, java.util.List<java.lang.String> inputTypes, java.util.List<java.lang.String> outputTypes, java.util.List<java.lang.String> tags, java.util.Map<java.lang.String,java.lang.Double> epistemicDomains, java.util.Set<java.lang.String> excludedDomains, java.util.List<java.lang.String> supportedInteractions)`
 
 #### Parameters
 
@@ -83,6 +87,7 @@ is the evidence-backed replacement that accumulates over time.
 - `tags` (`java.util.List<java.lang.String>`)
 - `epistemicDomains` (`java.util.Map<java.lang.String,java.lang.Double>`)
 - `excludedDomains` (`java.util.Set<java.lang.String>`)
+- `supportedInteractions` (`java.util.List<java.lang.String>`)
 
 ## Methods
 
@@ -119,6 +124,8 @@ is the evidence-backed replacement that accumulates over time.
 ### `public java.util.List<java.lang.String> outputTypes()`
 
 ### `public java.lang.Double qualityHint()`
+
+### `public java.util.List<java.lang.String> supportedInteractions()`
 
 ### `public java.util.List<java.lang.String> tags()`
 

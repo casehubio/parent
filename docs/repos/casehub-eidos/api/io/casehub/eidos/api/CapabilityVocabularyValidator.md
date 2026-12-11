@@ -8,6 +8,8 @@ Utility for validating capability vocabularies in agent descriptors.
 
 ## Fields
 
+### `INTERACTION_TYPE_VOCABULARY_URI` (`java.lang.String`)
+
 ### `MODEL_TIER_VOCABULARY_URI` (`java.lang.String`)
 
 ## Constructors

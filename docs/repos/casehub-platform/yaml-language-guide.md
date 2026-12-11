@@ -1,6 +1,6 @@
-# CaseHub YAML Language Guide
+# CaseHub Playbook YAML Language Guide
 
-yaml-core is a composable meta-language that layers on top of any YAML structure. It provides six constructs — variables, conditions, iteration, data, modules, and typed expansion — that a host application can adopt individually or together. The host owns the YAML schema; yaml-core owns the dynamic behaviour.
+yaml-core is a composable meta-language that layers on top of any YAML structure. It provides variables, conditions, iteration, data, modules, typed expansion, and inline control flow — constructs that a host application can adopt individually or together. The host owns the YAML schema; yaml-core owns the dynamic behaviour.
 
 Think of it as what Jinja is to HTML, or what HCL is to Terraform — except it works with any YAML structure, not a specific one.
 
@@ -22,12 +22,33 @@ A simple application might use only variables. A full declarative platform uses 
 Your YAML schema (pages, desiredstate, engine, anything)
     │
     ├── Variable resolution     ${prefix.name}
-    ├── Conditional inclusion   when: "${var.enabled}"
-    ├── ForEach expansion       forEach + stamp N copies
+    ├── Conditional inclusion   if: "${var.enabled}"
+    ├── ForEach expansion       for-each + stamp N copies
     ├── Typed CSV data          inline tabular data as iteration sources
     ├── Module system           import, parameterise, alias, compose
+    ├── Inline control flow     block, if/then/else, match/cases, when guard
     └── Typed expansion         ModuleBridge<T> for domain-specific compilation
 ```
+
+### Canonical playbook file shape
+
+Playbook files use a two-document YAML format — a front matter header and a content document with an explicit `steps:` key:
+
+```yaml
+playbook: "1.0"
+schema: client
+---
+meta:
+  title: "My Playbook"
+  description: "What this playbook demonstrates."
+  tags: [flow-control, example]
+steps:
+  - action-one: "value"
+  - action-two:
+      param: value
+```
+
+The first document declares the playbook version and schema. The second document contains metadata and the step list. All playbook files use the `.playbook.yaml` suffix.
 
 ---
 
@@ -81,8 +102,8 @@ region: ${var.deploy_region:-us-east-1}
 Some variables can't be resolved at compile time — they exist at runtime. Register a prefix as "deferred" and yaml-core passes it through literally:
 
 ```yaml
-# ${match.sink.id} stays as-is in the output — resolved at runtime by the pattern engine
-route: ${match.sink.id}
+# ${result.response.status} stays as-is in the output — resolved at runtime
+route: ${result.response.status}
 ```
 
 ### Variable sources
@@ -95,27 +116,28 @@ Applications register sources per prefix. Built-in sources:
 | `VariableSource.systemProperty()` | `System.getProperty()` |
 | `VariableSource.nested(data)` | Dot-path drilling into nested maps |
 | `VariableSource.chain(a, b, c)` | First non-null across multiple sources |
-| `VariableSource.forEachContext(...)` | ForEach iteration values (see §3) |
+| `VariableSource.forEachContext(...)` | for-each iteration values (see §3) |
+| `VariableSource.matchContext(scrutinee)` | Match case variable scoping (see §9) |
 
 Scoping is immutable — `resolver.withScope("myprefix", mySource)` returns a new resolver with the added prefix. This makes it safe to layer sources without mutation.
 
 ---
 
-## 2. Conditional Inclusion (`when`)
+## 2. Conditional Inclusion (`if`)
 
-**Syntax:** `when: "${var.expression}"`
+**Syntax:** `if: "${var.expression}"`
 
 A boolean guard on any element. The expression resolves to a string, then truthiness evaluation decides include or exclude.
 
 ```yaml
 nodes:
   gift-wrapping:
-    when: "${var.gift_wrapping_enabled}"
+    if: "${var.gift_wrapping_enabled}"
     spec:
       style: premium
 
   premium-support:
-    when: "${var.tier:-free}"
+    if: "${var.tier:-free}"
     spec:
       channel: phone
 ```
@@ -132,28 +154,34 @@ Case-insensitive evaluation. These pairs are equivalent:
 | `y` | `n` |
 | `1` | `0` |
 
-Anything else throws `IllegalArgumentException` — no silent coercion, no guessing.
+Anything else delegates to the configured expression engine (MVEL, JQ, or custom) for evaluation. If no expression engine is configured, throws `ConditionEvaluationException`.
 
-### Interaction with forEach
+Expression engines support operators like `==`, `!=`, `>`, `<`, `>=`, `<=`, `contains`, `startsWith`, `endsWith`. The expression receives the resolved variable values and returns a boolean.
 
-When `when` appears on an element that also has `forEach`, the condition is evaluated per iteration value. Individual copies can be excluded while others are included:
+### Interaction with for-each
+
+When `if` appears on an element that also has `for-each`, the condition is evaluated per iteration value. Individual copies can be excluded while others are included:
 
 ```yaml
 nodes:
   regional-cache:
-    forEach:
+    for-each:
       as: region
       in: [us-east, eu-west, ap-south]
-    when: "${var.cache_enabled_${each.region}}"
+    if: "${var.cache_enabled_${each.region}}"
     spec:
       region: ${each.region}
 ```
+
+> **Step domain note:** In step workflows (§9), the guard decorator is `when`, not `if`. The `if` keyword in steps is reserved for structural branching (`if/then/else`). The composition domain (nodes, imports, elements) continues to use `if` for conditional inclusion.
 
 ---
 
 ## 3. ForEach Expansion
 
 **What it does:** Takes a single element and stamps N copies of it, one per value in a list. Each copy gets a stamped ID and access to the current iteration value via `${each.*}`.
+
+The YAML keyword is `for-each` (kebab-case).
 
 ### Inline iteration
 
@@ -162,7 +190,7 @@ The values are declared directly:
 ```yaml
 nodes:
   shipping:
-    forEach:
+    for-each:
       as: warehouse
       in: [us-east, eu-west, ap-south]
     spec:
@@ -184,12 +212,12 @@ iterations:
 
 nodes:
   shipping:
-    forEach: warehouses
+    for-each: warehouses
     spec:
       warehouse: ${each.warehouse}
 
   monitoring:
-    forEach: warehouses
+    for-each: warehouses
     spec:
       target: shipping.${each.warehouse}
 ```
@@ -216,7 +244,7 @@ This is the key difference from a simple loop. It preserves the topology of your
 
 ## 4. Typed CSV Data
 
-Inline tabular data with typed columns, usable as forEach sources.
+Inline tabular data with typed columns, usable as for-each sources.
 
 ```yaml
 data:
@@ -228,10 +256,10 @@ data:
 
 nodes:
   service:
-    forEach:
+    for-each:
       as: env
       in: environments
-    when: "${each.env.enabled}"
+    if: "${each.env.enabled}"
     spec:
       name: ${each.env.name}
       port: ${each.env.port}
@@ -253,7 +281,7 @@ Parse-time validation catches type errors before expansion — an `INTEGER` colu
 When iterating over CSV data, `${each.<as>.<column>}` drills into row fields:
 
 ```yaml
-forEach:
+for-each:
   as: env
   in: environments        # references the data source above
 
@@ -337,12 +365,12 @@ Cross-references within the module are rewritten to use the prefixed names — `
 imports:
   - module: order-notifications
     as: payment-alerts
-    when: "${var.payment_notifications_enabled}"
+    if: "${var.payment_notifications_enabled}"
     parameters:
       watched_step: payment
 ```
 
-The entire module is included or excluded based on the `when` condition.
+The entire module is included or excluded based on the `if` condition.
 
 ### Parameter validation
 
@@ -429,7 +457,8 @@ The plugin uses multiple variable prefixes, each resolved by a different source:
 | `${auth.*}` | Credential store (API keys, endpoints) | Runtime |
 | `${result.*}` | Step outputs (REST responses, command results) | Runtime (deferred) |
 | `${var.*}` | User-defined variables section | Compile time |
-| `${each.*}` | ForEach iteration context | Expansion time |
+| `${each.*}` | for-each iteration context | Expansion time |
+| `${match.*}` | Match case scrutinee fields | Runtime (see §9) |
 | `${fault.*}` | Fault context (error details) | Runtime (deferred) |
 
 ---
@@ -444,15 +473,15 @@ Teaches yaml-core how to stamp copies of your domain elements:
 
 ```java
 public interface ForEachAdapter<E> {
-    ForEachDirective getForEach(E element);     // read the forEach field
-    String getWhen(E element);                   // read the when condition
+    ForEachDirective getForEach(E element);      // read the for-each field
+    String getCondition(E element);              // read the if condition
     E stamp(E element, String stampedId, ...);   // create a copy with new ID + resolved vars
-    List<String> getReferences(E element);       // extract cross-references for rewriting
-    E withReferences(E element, List<String>);   // rewrite references after expansion
+    List<Reference> getReferences(E element);    // extract cross-references for rewriting
+    E withReferences(E element, List<Reference>);// rewrite references after expansion
 }
 ```
 
-DesiredState implements `YamlNodeForEachAdapter` — it knows that nodes have a `spec` map to resolve, a `dependsOn` list to rewrite, and a `forEach` field to read.
+DesiredState implements `YamlNodeForEachAdapter` — it knows that nodes have a `spec` map to resolve, a `dependsOn` list to rewrite, and a `for-each` field to read.
 
 ### ModuleBridge
 
@@ -476,7 +505,7 @@ Pages does not implement either adapter — it uses only variable resolution, wh
 
 ## 8. Composition: Putting It All Together
 
-A complete DesiredState YAML using all six constructs:
+A complete DesiredState YAML using all constructs:
 
 ```yaml
 variables:
@@ -494,7 +523,7 @@ data:
 imports:
   - module: monitoring-stack
     as: infra
-    when: "${var.monitoring_enabled}"
+    if: "${var.monitoring_enabled}"
     parameters:
       alert_threshold: "90"
 
@@ -505,15 +534,15 @@ iterations:
 
 nodes:
   api-gateway:
-    forEach: regional
+    for-each: regional
     spec:
       region: ${each.region.name}
       primary: ${each.region.primary}
       cache: ${var.cache_enabled}
 
   cache:
-    forEach: regional
-    when: "${var.cache_enabled}"
+    for-each: regional
+    if: "${var.cache_enabled}"
     spec:
       region: ${each.region.name}
       ttl: 300
@@ -529,11 +558,372 @@ nodes:
 1. **Variables** resolve `${var.environment}`, `${var.cache_enabled}`, `${var.monitoring_enabled}`
 2. **CSV data** parses the `regions` table into typed rows
 3. **Module import** expands `monitoring-stack` with alias `infra`, conditional on `monitoring_enabled`
-4. **ForEach** stamps `api-gateway` and `cache` per region row → `api-gateway.us-east`, `api-gateway.eu-west`, etc.
-5. **When** filters `cache` copies per region — only included where `cache_enabled` is truthy
+4. **for-each** stamps `api-gateway` and `cache` per region row → `api-gateway.us-east`, `api-gateway.eu-west`, etc.
+5. **Conditions** filter `cache` copies per region — only included where `cache_enabled` is truthy
 6. **Reference rewriting** updates any `dependsOn` between `api-gateway` and `cache` to use stamped IDs
 
 The output is a flat map of fully resolved, stamped nodes with no dynamic constructs remaining — ready for your reconciliation engine, renderer, or deployment pipeline.
+
+---
+
+## 9. Inline Control Flow (Step Types)
+
+Steps in a `steps:` list support structural control flow. Every step has a **type** (what it does) and optional **decorators** (how it does it).
+
+### Step types
+
+| Step type | Key | Purpose |
+|-----------|-----|---------|
+| Plugin action | plugin name | Execute one action |
+| Block | `block:` | Execute N steps sequentially |
+| If/else | `if:` + `then:` | Branch on condition |
+| Match | `match:` + `cases:` | Branch on pattern |
+| Parallel | `parallel:` | Execute N steps concurrently |
+| Race | `race:` | Execute N steps concurrently, first to complete wins |
+| Try/catch | `try:` + `catch:` | Error handling |
+| Select | `select:` | Wait for one of several events |
+
+### `block:` — compound step
+
+Groups steps into a single unit that decorators can wrap:
+
+```yaml
+- block:
+    - rest-call: { url: "${var.endpoint}/status" }
+    - assert: { condition: "${result.rest-call.status} == 'ok'" }
+  loop: { count: 3, until: "${var.status} == 'ok'" }
+  timeout: 30s
+```
+
+### `if/then/else` — branching
+
+Two-way branching over step lists. `if:` is always structural in the step domain — it requires `then:` (and optional `else:`). For conditional skip/guard behaviour, use the `when` decorator instead.
+
+```yaml
+- if: "${var.risk} == 'HIGH'"
+  then:
+    - escalate: ...
+    - notify-team: ...
+  else:
+    - proceed: ...
+```
+
+### `when` — guard decorator
+
+Conditionally skips a single step. Accepts `true`/`false` literals or an expression string evaluated by the configured expression engine:
+
+```yaml
+- rest-call: { url: "/api/data" }
+  when: "${var.data_enabled}"
+
+- notify: "done"
+  when: true
+```
+
+### `match/cases` — pattern matching
+
+N-way branching with value matching, structural matching, and guards:
+
+```yaml
+- match: "${var.event}"
+  cases:
+    - pattern: { type: "trade" }
+      guard: "${match.amount} > 1000000"
+      steps:
+        - escalate: ...
+        - notify-compliance: ...
+
+    - pattern: { type: "trade" }
+      steps:
+        - process-normal: ...
+
+    - pattern: { type: "settlement" }
+      steps:
+        - settle: ...
+
+    - default:
+        - log: { message: "unhandled event" }
+```
+
+**Matching semantics:** first-match-wins, scalar equality or top-level structural subset match. `${match}` and `${match.*}` expose the matched value inside cases. `default:` must be the last case.
+
+### `parallel:` — concurrent execution
+
+Two forms: list (all steps run concurrently with no policy) and map (steps plus execution policy).
+
+**List form** — all steps launch concurrently, all must succeed:
+
+```yaml
+- parallel:
+    - rest-call: { url: "/api/users" }
+    - rest-call: { url: "/api/orders" }
+    - rest-call: { url: "/api/inventory" }
+```
+
+**Map form** — steps with execution policy:
+
+```yaml
+- parallel:
+    steps:
+      - fetch-users: ...
+      - fetch-orders: ...
+      - fetch-inventory: ...
+    concurrency: 2
+    cancel-remaining: true
+    advance-after: 2
+    collection-timeout: 30s
+```
+
+| Key | Type | Default | Purpose |
+|-----|------|---------|---------|
+| `steps` | list | required | Steps to execute concurrently |
+| `concurrency` | integer | `0` (unbounded) | Bounds concurrent step execution via semaphore |
+| `cancel-remaining` | boolean | `false` | Fail-fast — cancel remaining steps on first failure |
+| `advance-after` | integer or `"all"` | `"all"` | Complete after N steps finish (policy-based advancement) |
+| `collection-timeout` | duration | none | Maximum wall-clock time for all steps to complete |
+
+### `race:` — first-to-complete
+
+Launches N branches concurrently; the first successful result wins:
+
+```yaml
+- race:
+    - rest-call: { url: "${var.primary}" }
+    - rest-call: { url: "${var.fallback}" }
+```
+
+### `try/catch/finally` — error handling
+
+```yaml
+- try:
+    - risky-operation: ...
+  catch:
+    - log: "Error: ${error.message}"
+  finally:
+    - cleanup: ...
+```
+
+`${error.message}` is available inside `catch:` blocks.
+
+### Decorator evaluation order
+
+All decorators apply uniformly to all step types:
+
+| Order | Decorator | Role |
+|-------|-----------|------|
+| 1 | `when` | Guard — skip if false |
+| 2 | `for-each` | Iteration |
+| 3 | `loop` | Repetition |
+| 4 | `on-error` | Error handler |
+| 5 | `timeout` | Deadline |
+| 6 | `trigger`/`wait`/`subscribe` | Pre-action wait |
+| 7 | `retry` | Resilience |
+| 8 | `semaphore` | Concurrency control |
+| 9 | `delay` | Pre-action pause |
+| 10 | **step type** | action / block / if-else / match / parallel |
+| 11 | `signal`/`publish` | Post-action notification |
+| 12 | `transition` | Post-action state event |
+| 13 | `transform` | Post-action data reshape |
+
+Additional decorators:
+
+| Decorator | Role |
+|-----------|------|
+| `at` | Scheduled execution time |
+| `from` | Channel source binding |
+| `cancel` | Cancellation target |
+| `background` | Run step asynchronously |
+| `mutex` | Mutual exclusion lock |
+| `barrier` | Barrier synchronisation point |
+| `quorum` | Quorum synchronisation point |
+| `capture` | Capture step output into named variable |
+| `priority` | Execution priority hint |
+| `resource` | Resource allocation |
+| `on-complete` | Completion callback |
+| `on-success` | Success handler |
+| `on-failure` | Failure handler |
+
+> **Step domain truthiness:** In step workflows, `when` and `if` conditions accept only `true`/`false` literals as boolean fast-path. Anything else is routed to the configured expression engine (MVEL default for conditions). The broader YAML truthiness (`yes`/`no`/`on`/`off`/`1`/`0`) applies only in the composition domain (§2).
+
+---
+
+## 10. Plugins and the Registry
+
+Steps are not hard-coded — they come from a **plugin registry** that discovers actions at startup from multiple sources. Each source contributes definitions with typed parameters and an execution binding.
+
+### Writing a plugin
+
+A plugin is a Java record annotated with `@Plugin`. The CDI `PluginScanner` discovers `@Plugin` records at startup and registers them into the `PluginRegistry`. Optionally, the annotation processor generates JSON Schema, an `Action` implementation, and a registry manifest at compile time:
+
+```java
+@Plugin(value = "rest-call", description = "Makes an HTTP request")
+public record RestCallPlugin(
+        @Required String url,
+        @Optional String method,
+        @Optional Map<String, Object> body,
+        @Optional Map<String, String> headers,
+        @Optional String timeout) {
+
+    @Execute
+    public Result run() {
+        // implementation
+        return Result.of(Map.of("status-code", 200, "body", "..."));
+    }
+}
+```
+
+**Discovery paths (all converge on `PluginRegistry.register(Definition)`):**
+- **CDI scanner (default):** `PluginScanner` discovers `@Plugin` records as CDI beans at startup — no annotation processor needed
+- **APT codegen (optional):** annotation processor generates `Action` implementation + JSON Schema + manifest for ahead-of-time compilation
+
+**What the annotation processor generates (when used):**
+- `META-INF/yaml-plugins/rest-call.schema.json` — JSON Schema from the record fields
+- `RestCallPluginAction implements Action` — wraps the record instantiation + `@Execute` method
+- `META-INF/yaml-plugins/rest-call.json` — manifest linking name → action class → schema → portability
+
+**Field annotations:**
+- `@Required` — parameter must be provided (schema: `required`)
+- `@Optional` — parameter is optional (nullable in the record)
+- `@Execute` — marks the method that runs the step (must return `Result`)
+
+**Return types:** `Result` is a sealed interface — `Result.of(Map)` for success, `Result.failed(message)` for failure.
+
+### Registration sources
+
+All sources register `Definition` objects into the `CompositePluginRegistry`. First registration wins on name collision:
+
+| Source | What it discovers | Registration |
+|--------|-------------------|--------------|
+| `PluginScanner` | `@Plugin` records discovered as CDI beans | CDI startup scan |
+| `AptPluginSource` | `@Plugin` records via `META-INF/yaml-plugins/` manifests on the classpath | Startup populate |
+| `McpToolSource` | MCP tool definitions — each tool becomes an action with a tool invoker binding | Event-driven |
+| `ScriptSource` | Script files (`.py`, `.js`, `.mjs`) with companion `.schema.yaml` files on the filesystem | Startup populate |
+| `YamlDefinitionSource` | YAML step definition files — declarative step definitions with typed parameters and invoke bindings | Startup populate |
+
+### Script auto-discovery
+
+`ScriptSource` scans configured directories for scripts with companion schema files:
+
+```
+scripts/
+  validate.py           # script file — runtime inferred from extension
+  validate.schema.yaml  # parameter schema
+  transform.js
+  transform.schema.yaml
+```
+
+Schema file format:
+
+```yaml
+description: Validate input data
+inputs:
+  data:
+    type: object
+    required: true
+    description: The data to validate
+  strict:
+    type: boolean
+    description: Enable strict mode
+```
+
+**Runtime detection:** `.py` → `python3`, `.js`/`.mjs` → `node`. The script receives parameters as JSON on stdin and writes results as JSON to stdout.
+
+### YAML step definition files
+
+Steps can also be defined declaratively in YAML. A step definition file declares a namespace, actions with typed parameters, and an invoke binding:
+
+```yaml
+namespace: compliance
+
+actions:
+  check-sanctions:
+    description: Screen entity against sanctions lists
+    inputs:
+      entity-id:
+        type: string
+        required: true
+      lists:
+        type: string
+        enum: [ofac, eu, un, all]
+        default: all
+    outputs:
+      match:
+        type: boolean
+      details:
+        type: object
+    invoke:
+      rest:
+        method: POST
+        url: https://compliance.internal/screen
+
+  validate-kyc:
+    description: Validate KYC documents
+    inputs:
+      document-type:
+        type: string
+        required: true
+        enum: [passport, drivers-license, national-id]
+    invoke:
+      agent:
+        descriptor: kyc-validator
+        model: claude-sonnet-5
+        structured-output: true
+```
+
+Actions are namespaced — `compliance.check-sanctions` in YAML steps. The invoke binding determines how the action executes (see below).
+
+### Invoke bindings
+
+Every step definition has an `InvokeBinding` that determines how it executes:
+
+| Binding | Key | How it runs |
+|---------|-----|-------------|
+| `Mcp` | `tool` | Calls an MCP tool by name |
+| `Script` | `runtime`, `script` | Spawns a process (`python3 script.py`) with JSON stdin/stdout |
+| `Process` | `command`, `args` | Spawns a command with arguments |
+| `Agent` | `descriptor`, `model` | Invokes an AI agent |
+| `Rest` | `method`, `url` | Makes an HTTP request |
+| `Graphql` | `query` | Executes a GraphQL query |
+
+### Schema type safety
+
+The step catalog enforces type safety at two levels:
+
+1. **Parse-time (structural):** `Walker` resolves step maps against the registry. Unknown action keys are rejected with the list of available actions. Step structure is validated — required companions (`then` for `if`, `cases` for `match`), illegal combinations, and nesting depth limits.
+
+2. **Execution-time (parameter types):** `ValidatingAction` checks parameter types against `Parameter` definitions when the step runs. This is not a parse-time check — the walker verifies structure and names, not parameter value types.
+
+3. **Schema composition:** `StepSchemaComposer` generates a composed JSON Schema covering all discovered actions. Each action becomes a `oneOf` variant with its parameters schema. Structural step types (block, if/else, match, parallel) are included as additional variants. This schema can be served to editors for validation and auto-complete.
+
+```java
+// Generate composed schema for all discovered steps
+ObjectNode schema = StepSchemaComposer.compose(catalog, objectMapper);
+```
+
+The composed schema includes:
+- One `oneOf` variant per plugin action (with typed parameter properties)
+- `block:`, `if/then/else`, `match/cases`, `parallel:` structural variants
+- Shared decorator properties (`when`, `for-each`, `loop`, `timeout`, `retry`, etc.)
+
+> **Note:** `invoke:` is parsed by Walker but not yet supported at execution time — `CatalogStepRunner` returns a failure for `invoke:` steps. Use plugin steps or YAML step definition files instead.
+
+### Adding the step runtime dependency
+
+```xml
+<dependency>
+  <groupId>io.casehub</groupId>
+  <artifactId>casehub-platform-yaml-step-runtime</artifactId>
+</dependency>
+```
+
+For plugin authoring only (no runtime needed):
+
+```xml
+<dependency>
+  <groupId>io.casehub</groupId>
+  <artifactId>casehub-platform-yaml-plugin-api</artifactId>
+</dependency>
+```
 
 ---
 
@@ -544,9 +934,9 @@ yaml-core publishes JSON Schema fragments for each construct in `src/main/resour
 | Fragment | What it defines |
 |----------|----------------|
 | `variable.schema.json` | `${prefix.name}` string pattern |
-| `foreach.schema.json` | `forEach` field (inline or group reference) |
+| `foreach.schema.json` | `for-each` field (inline or group reference) |
 | `iterations.schema.json` | Named iteration groups |
-| `when.schema.json` | `when` condition field |
+| `if.schema.json` | `if` condition field |
 | `module.schema.json` | Module declaration + parameters + outputs |
 | `data.schema.json` | Typed CSV data sources |
 
@@ -558,8 +948,8 @@ Host applications compose these into their domain schema via `$ref`:
     "nodes": {
       "additionalProperties": {
         "properties": {
-          "forEach": { "$ref": "classpath:schema/foreach.schema.json" },
-          "when": { "$ref": "classpath:schema/when.schema.json" },
+          "for-each": { "$ref": "classpath:schema/foreach.schema.json" },
+          "if": { "$ref": "classpath:schema/if.schema.json" },
           "spec": { "type": "object" }
         }
       }
@@ -581,4 +971,5 @@ This gives you IDE validation, auto-complete, and documentation for the yaml-cor
 |----------|------------|
 | `casehub-platform-yaml-core` | Always — the language primitives. Zero external dependencies, J2CL-transpilable |
 | `casehub-platform-yaml-jackson` | When parsing YAML with Jackson — registers mixins for yaml-core types, enables dynamic section capture and case-insensitive enum deserialization |
+| `casehub-platform-yaml-step-runtime` | When using step types — plugin catalog, step resolution, invoke handlers |
 | `casehub-platform-yaml-codegen` | When generating Java records from JSON Schema — a Maven plugin, separate from the language runtime |

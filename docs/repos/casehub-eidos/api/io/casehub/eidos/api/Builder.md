@@ -1,4 +1,4 @@
-# io.casehub.eidos.api.AgentGoal.Builder
+# io.casehub.eidos.api.AgentRoutingRequest.Builder
 
 **Package:** `io.casehub.eidos.api`
 
@@ -6,67 +6,75 @@
 
 ## Fields
 
-### `attributes` (`java.util.Map<java.lang.String,java.lang.String>`)
+### `capabilityName` (`java.lang.String`)
 
-### `capabilities` (`java.util.List<java.lang.String>`)
+### `dispositionPreferences` (`java.util.Map<io.casehub.eidos.api.DispositionAxis,java.lang.String>`)
 
-### `description` (`java.lang.String`)
+### `goalName` (`java.lang.String`)
 
-### `name` (`java.lang.String`)
+### `interactionType` (`java.lang.String`)
 
-### `priority` (`io.casehub.eidos.api.GoalPriority`)
+### `maxDepth` (`java.lang.Integer`)
 
-### `visibility` (`io.casehub.eidos.api.Visibility`)
+### `slot` (`java.lang.String`)
+
+### `taskDomain` (`java.lang.String`)
+
+### `tenancyId` (`java.lang.String`)
 
 ## Constructors
 
-### `Builder(java.lang.String name, java.lang.String description, io.casehub.eidos.api.GoalPriority priority, io.casehub.eidos.api.Visibility visibility, java.util.List<java.lang.String> capabilities, java.util.Map<java.lang.String,java.lang.String> attributes)`
-
-#### Parameters
-
-- `name` (`java.lang.String`)
-- `description` (`java.lang.String`)
-- `priority` (`io.casehub.eidos.api.GoalPriority`)
-- `visibility` (`io.casehub.eidos.api.Visibility`)
-- `capabilities` (`java.util.List<java.lang.String>`)
-- `attributes` (`java.util.Map<java.lang.String,java.lang.String>`)
+### `public Builder()`
 
 ## Methods
 
-### `public io.casehub.eidos.api.AgentGoal.Builder attributes(java.util.Map<java.lang.String,java.lang.String> v)`
+### `public io.casehub.eidos.api.AgentRoutingRequest build()`
 
-#### Parameters
-
-- `v` (`java.util.Map<java.lang.String,java.lang.String>`)
-
-### `public io.casehub.eidos.api.AgentGoal build()`
-
-### `public io.casehub.eidos.api.AgentGoal.Builder capabilities(java.util.List<java.lang.String> v)`
-
-#### Parameters
-
-- `v` (`java.util.List<java.lang.String>`)
-
-### `public io.casehub.eidos.api.AgentGoal.Builder description(java.lang.String v)`
+### `public io.casehub.eidos.api.AgentRoutingRequest.Builder capability(java.lang.String v)`
 
 #### Parameters
 
 - `v` (`java.lang.String`)
 
-### `public io.casehub.eidos.api.AgentGoal.Builder name(java.lang.String v)`
+### `public io.casehub.eidos.api.AgentRoutingRequest.Builder goalName(java.lang.String v)`
 
 #### Parameters
 
 - `v` (`java.lang.String`)
 
-### `public io.casehub.eidos.api.AgentGoal.Builder priority(io.casehub.eidos.api.GoalPriority v)`
+### `public io.casehub.eidos.api.AgentRoutingRequest.Builder interactionType(java.lang.String v)`
 
 #### Parameters
 
-- `v` (`io.casehub.eidos.api.GoalPriority`)
+- `v` (`java.lang.String`)
 
-### `public io.casehub.eidos.api.AgentGoal.Builder visibility(io.casehub.eidos.api.Visibility v)`
+### `public io.casehub.eidos.api.AgentRoutingRequest.Builder maxDepth(java.lang.Integer v)`
 
 #### Parameters
 
-- `v` (`io.casehub.eidos.api.Visibility`)
+- `v` (`java.lang.Integer`)
+
+### `public io.casehub.eidos.api.AgentRoutingRequest.Builder preferDisposition(io.casehub.eidos.api.DispositionAxis axis, java.lang.String value)`
+
+#### Parameters
+
+- `axis` (`io.casehub.eidos.api.DispositionAxis`)
+- `value` (`java.lang.String`)
+
+### `public io.casehub.eidos.api.AgentRoutingRequest.Builder slot(java.lang.String v)`
+
+#### Parameters
+
+- `v` (`java.lang.String`)
+
+### `public io.casehub.eidos.api.AgentRoutingRequest.Builder taskDomain(java.lang.String v)`
+
+#### Parameters
+
+- `v` (`java.lang.String`)
+
+### `public io.casehub.eidos.api.AgentRoutingRequest.Builder tenancyId(java.lang.String v)`
+
+#### Parameters
+
+- `v` (`java.lang.String`)

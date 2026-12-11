@@ -75,16 +75,28 @@ Chapters 1--2 implemented (August 2026). Working vertical slices: domain model, 
 - Typed push payloads: IncidentPushPayload (3 records), WorkItemPushPayload (5 records)
 - FsiWorkItemPushListener observing WorkItemLifecycleEvent (scope-filtered to fsitrading)
 - SLA deadline fields (claimDeadline, completionDeadline) on IncidentRecord + V107 migration
-- 8 mosaic panels wired to trading desk dock-workbench (defaultOpen: false, temporary placement for C5b Ops Centre)
+- 8 blocks-ui panels wired to trading desk dock-workbench (defaultOpen: false, temporary placement for C5b Ops Centre)
 
 **Implemented (C5b Ops Centre Composition + Topic Unification):**
 - Multi-page site with tabs() navigation -- Trading Desk + Ops Centre pages
-- Ops Centre: 11 panels (1 DSL incident dashboard + 10 mosaic hostPanel)
+- Ops Centre: 11 panels (1 DSL incident dashboard + 10 blocks-ui hostPanel)
 - Trading Desk: ops panels moved to Ops Centre, audit + preferences panels added to bottom zone
 - Push topic separators unified to colon-only (TopicRegistry trie requirement)
 - Topic entity names unified to singular (`incident:*`, `work-item:*`)
 - Incident summary endpoints for dashboard metrics
 - 39 REST endpoints (see API section below)
+
+**Implemented (C13 Trading YAML Playbooks):**
+- Three-tier orchestration: case definitions detect and dispatch, playbooks coordinate imperative response via yaml-core step files, prose resolution documents surface guidance for novel situations
+- 16 trading step definitions under `fsitrading` namespace (11 MCP, 1 REST, 2 agent, 2 process invoke bindings)
+- 4 trading SPIs with `@SimulationEligible`: MarketDataProvider, OrderExecutionService, RiskAssessmentEngine, StrategyEvaluationService
+- 3 new domain services: OrderSemaphoreService (ref-counted order halt), RiskGateService (pre-trade risk gate), RiskThresholdService (runtime threshold management)
+- FsiRiskApi `@McpDomain` facade with risk/assess, risk/gate, risk/adjustThresholds operations
+- 5 playbooks: flash-crash-response (state machine with 120s deadline), strategy-evaluation-cycle (multi-strategy quorum), overnight-incident (SLA-driven), risk-escalation (CRITICAL/HIGH match), market-regime-shift (per-regime parameter adaptation)
+- 2 shared yaml-core modules: risk-gate (assess-risk → gate → escalation), parallel-assessment (multi-perspective LLM sentiment)
+- CBR generalised from overnight-incident to all 5 case types via FsiCbrFeatureExtractor SPI and CDI registry
+- Simulation layer: 5 corpus YAML files for SPI decorators, FsiSimulationConnector for temporal event injection, 4 scenario profiles (normal-market, flash-crash, regime-shift, overnight-gap)
+- 5 prose resolution documents (counterparty default, regulatory inquiry, unprecedented event, system failure, margin call) ingested via FsiResolutionGuideAdapter for CBR similarity retrieval
 
 **Not yet implemented:**
 - C6: Full CBR pipeline, advanced quality dimensions (max drawdown, market timing, Kelly criterion)

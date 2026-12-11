@@ -6,6 +6,12 @@
 
 ## Fields
 
+### `compensatedBy` (`java.lang.String`)
+
+### `compensation` (`boolean`)
+
+### `compensationOrder` (`java.lang.Integer`)
+
 ### `conflictResolverStrategy` (`java.lang.String`)
 
 ### `consumes` (`java.lang.String`)
@@ -42,6 +48,8 @@
 
 ### `replanHint` (`io.casehub.api.model.ReplanHint`)
 
+### `requires` (`io.casehub.api.model.BindingRequires`)
+
 ### `sideEffectClassification` (`io.casehub.api.model.SideEffectClassification`)
 
 ### `target` (`io.casehub.api.model.BindingTarget`)
@@ -69,6 +77,10 @@
 - `capTarget` (`io.casehub.api.model.CapabilityTarget`)
 
 ### `public io.casehub.api.model.ExecutionMode executionMode()`
+
+### `public java.lang.String getCompensatedBy()`
+
+### `public java.lang.Integer getCompensationOrder()`
 
 ### `public java.lang.String getConflictResolverStrategy()`
 
@@ -107,13 +119,45 @@ default. Overlaps within the same stage trigger a validation warning.
 
 ### `public io.casehub.api.model.ReplanHint getReplanHint()`
 
+### `public io.casehub.api.model.BindingRequires getRequires()`
+
 ### `public io.casehub.api.model.SideEffectClassification getSideEffectClassification()`
 
 ### `public ExpressionEvaluator getWhen()`
 
+### `private static boolean hasCycleInRequires(java.lang.String name, java.util.Map<java.lang.String,io.casehub.api.model.Binding> byName, java.util.Set<java.lang.String> visited)`
+
+#### Parameters
+
+- `name` (`java.lang.String`)
+- `byName` (`java.util.Map<java.lang.String,io.casehub.api.model.Binding>`)
+- `visited` (`java.util.Set<java.lang.String>`)
+
+### `public boolean isCompensation()`
+
 ### `public io.casehub.api.model.LifecycleScope lifecycleScope()`
 
 ### `public io.casehub.api.model.Participation participation()`
+
+### `public io.casehub.api.model.BindingRequires requires()`
+
+### `public void setCompensatedBy(java.lang.String compensatedBy)`
+
+#### Parameters
+
+- `compensatedBy` (`java.lang.String`)
+
+### `public void setCompensation(boolean compensation)`
+
+#### Parameters
+
+- `compensation` (`boolean`)
+
+### `public void setCompensationOrder(java.lang.Integer compensationOrder)`
+
+#### Parameters
+
+- `compensationOrder` (`java.lang.Integer`)
 
 ### `public void setConflictResolverStrategy(java.lang.String conflictResolverStrategy)`
 
@@ -211,6 +255,12 @@ default. Overlaps within the same stage trigger a validation warning.
 
 - `replanHint` (`io.casehub.api.model.ReplanHint`)
 
+### `public void setRequires(io.casehub.api.model.BindingRequires requires)`
+
+#### Parameters
+
+- `requires` (`io.casehub.api.model.BindingRequires`)
+
 ### `public void setSideEffectClassification(io.casehub.api.model.SideEffectClassification sideEffectClassification)`
 
 #### Parameters
@@ -224,3 +274,16 @@ default. Overlaps within the same stage trigger a validation warning.
 - `when` (`ExpressionEvaluator`)
 
 ### `public io.casehub.api.model.BindingTarget target()`
+
+### `public static java.util.List<java.lang.String> validateCompensationBindings(java.util.List<io.casehub.api.model.Binding> bindings)`
+
+#### Parameters
+
+- `bindings` (`java.util.List<io.casehub.api.model.Binding>`)
+
+### `public static java.util.List<java.lang.String> validateRequiresBindings(java.util.List<io.casehub.api.model.Binding> bindings, java.util.List<io.casehub.api.model.CompoundDeclaration> compounds)`
+
+#### Parameters
+
+- `bindings` (`java.util.List<io.casehub.api.model.Binding>`)
+- `compounds` (`java.util.List<io.casehub.api.model.CompoundDeclaration>`)

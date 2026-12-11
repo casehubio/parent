@@ -10,7 +10,7 @@
 
 | Module | Artifact ID | Purpose |
 |--------|-------------|---------|
-| `api/` | `casehub-ledger-api` | Pure-Java SPIs and model types -- no JPA, no Quarkus framework deps. Two-tier `LedgerEntry` model: `@MappedSuperclass` base in `api/`, `JpaLedgerEntry` entity in `runtime/`. Contains `LedgerAppender`, `OutcomeRecorder`, `LedgerEntryRepository`, `TrustScoreSource`, `ActorIdentityProvider`, `LedgerTraceIdProvider` SPIs and the `AuditRecord` / `OutcomeRecord` value types. Enums: `LedgerEntryType`, `AttestationVerdict`, `ScoreType`, `CapabilityTag`, `ErasureReason`, `KeyRotationReason`. Supplements: `ComplianceSupplement`, `ProvenanceSupplement` (`@MappedSuperclass`). |
+| `api/` | `casehub-ledger-api` | Pure-Java SPIs and model types -- no JPA, no Quarkus framework deps. Two-tier `LedgerEntry` model: `@MappedSuperclass` base in `api/`, `JpaLedgerEntry` entity in `runtime/`. Contains `LedgerAppender`, `OutcomeRecorder`, `LedgerEntryRepository`, `TrustScoreSource`, `ActorIdentityProvider`, `LedgerTraceIdProvider`, `LedgerEntryEnricher`, `LedgerAttestationEnricher`, `TrustComputationCallback` SPIs and the `AuditRecord` / `OutcomeRecord` value types. Enums: `LedgerEntryType`, `AttestationVerdict`, `ScoreType`, `CapabilityTag`, `ErasureReason`, `KeyRotationReason`. Supplements: `ComplianceSupplement`, `ProvenanceSupplement` (`@MappedSuperclass`). |
 | `runtime/` | `casehub-ledger` | Full Quarkus extension: JPA entities (`JpaLedgerEntry`, `PlainLedgerEntry`, `KeyRotationEntry`, `ActorIdentityBindingEntry`, `ErasureReceiptLedgerEntry`, `ActorTrustScore`, `LedgerMerkleFrontier`, `ActorIdentity`, `LedgerEntryArchiveRecord`), all services, repositories, enrichers, privacy, federation, routing, config, and Flyway migrations. |
 | `deployment/` | `casehub-ledger-deployment` | Quarkus build-time augmentation. `LedgerProcessor` enforces `domainContentBytes()` override on subclasses with persistent fields and rejects `@RequestScoped` beans injecting `@CrossTenant`. |
 | `persistence-memory/` | `casehub-ledger-memory` | Zero-datasource in-memory `@Alternative @Priority(1)` implementations of all persistence SPIs -- for `@QuarkusTest` isolation and ephemeral installs. |
@@ -71,9 +71,23 @@ Pure Java -- no CDI, no database. Suitable for unit tests without Quarkus. Algor
 
 Default `ExponentialDecayFunction` applies exponential decay with an asymmetric valence multiplier -- FLAGGED attestations decay slower via `casehub.ledger.decay.flagged-persistence-multiplier` (default 0.5 = FLAGGED persists twice as long as SOUND).
 
+### Attestation Relevance Pipeline
+
+`TrustScoreCalculator.computeAll()` builds `AttestationRelevanceContext` records from each attestation's `relevanceSnapshot` JSON and passes them to `RelevanceComposer`. The composer calls `assessBatch()` on each `AttestationRelevanceFactor` bean -- per-item factors use the default delegation (loops `assess()`); group-aware factors override `assessBatch()` to reason about batch composition.
+
+Shipped factors (both in eidos org-runtime):
+- **`OrgProximityRelevanceFactor`** -- accuracy-biased: weights by `org-distance` from snapshot (same-unit = 1.0, cross-unit decreasing). Per-attestation.
+- **`IndependenceAwareRelevanceFactor`** -- independence-biased: caps same-unit share of a group at `casehub.eidos.trust.independence.max-same-unit-share` (default 0.6). Uses `assessBatch()` for group-level reasoning.
+
+The four-factor weight chain is: `decay × confidence × credibility × normalised_relevance`. Adding a new relevance dimension requires a `LedgerAttestationEnricher` (write-time, writes to `relevanceSnapshot` JSON) and an `AttestationRelevanceFactor` (read-time, reads from `AttestationRelevanceContext.snapshot()`). No schema migration needed.
+
 ### PerActorTrustComputer
 
 `@ApplicationScoped` package-private CDI bean that orchestrates trust computation for a single actor. Called by both `TrustScoreJob` (batch) and `IncrementalTrustUpdateObserver` (per-attestation). Delegates pure computation to `TrustScoreCalculator`, persists results via `ActorTrustScoreRepository.upsert()`, and captures `TrustScoreSnapshot` records for all four score types on every computation.
+
+### TrustComputationCallback
+
+SPI in `api/spi/` invoked by `TrustScoreComputationService.runComputation()` after each actor's scores are computed, with the actor's decisions and their attestations. Lets cross-module integrations (e.g. eidos evidence diversity assessment) participate in the batch pipeline without ledger depending on them. Discovered via `@Any Instance<TrustComputationCallback>` in `EigenTrustPriorCacheProducer` (Quarkus) and `ObjectProvider<TrustComputationCallback>` in `LedgerTrustConfig` (Spring). Exceptions are logged and swallowed per callback — a failing callback never aborts the computation. Not invoked on the incremental (per-attestation) path.
 
 ### Incremental Recomputation
 
@@ -133,7 +147,7 @@ CDI qualifier (`io.casehub.ledger.runtime.qualifier`) disambiguating `CrossTenan
 
 ### LedgerEnricherPipeline
 
-`@ApplicationScoped` CDI bean that owns enricher pipeline execution -- shared by the JPA `@EntityListeners` path and the in-memory path. It is not an SPI (consumers do not implement it) but is the shared execution point. Enrichers are CDI-discovered via `@Inject @Any Instance<LedgerEntryEnricher>` and invoked in ascending `@Priority` order. Exceptions are logged and swallowed -- enrichers must never block persistence.
+`@ApplicationScoped` CDI bean that owns enricher pipeline execution -- shared by the JPA `@EntityListeners` path and the in-memory path. It is not an SPI (consumers do not implement it) but is the shared execution point. The `LedgerEntryEnricher` SPI is defined in `api/spi/` (moved from `ledger-core` in #242) so consumers can implement enrichers without depending on internal modules. Enrichers are CDI-discovered via `@Inject @Any Instance<LedgerEntryEnricher>` and sorted by `priority()` (ascending, default `MAX_VALUE`). Each enricher provides a `name()` for diagnostics logging. Exceptions are logged and swallowed -- enrichers must never block persistence.
 
 Built-in enrichers:
 

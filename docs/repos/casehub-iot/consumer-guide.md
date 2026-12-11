@@ -23,9 +23,11 @@ Consumer-relevant modules -- what to depend on and why:
 
 | Module | Artifact | When to use |
 |--------|----------|-------------|
-| `api` | `casehub-iot-api` | Always. Core SPIs, device class hierarchy, `StateChangeEvent`, `DeviceCommand`, `CommandResult`, `IoTCloudEventAdapter`, `IoTCommandAuditEvent`, `IoTSituationEvent` (subscription engine integration), enums. |
+| `api` | `casehub-iot-api` | Always. Core SPIs, device class hierarchy, `StateChangeEvent`, `ScenarioBindingEvent`, `DeviceCommand`, `CommandResult`, `IoTCloudEventAdapter`, `IoTCommandAuditEvent`, `IoTSituationEvent` (subscription engine integration), enums. |
 | `bridge-server` | `casehub-iot-bridge-server` | Cloud apps consuming remote (bridged) devices. `BridgeDeviceProvider implements DeviceProvider` -- remote devices look local. |
 | `mcp` | `casehub-iot-mcp` | LLM agent device access. Add with `quarkus-mcp-server-http` for `iot_get_devices`, `iot_get_state`, `iot_send_command`, `iot_get_history` tools. |
+| `scenario` | `casehub-iot-scenario` | Scenario orchestration plugins for IoT devices. `iot.command` dispatches device commands, `iot.state` reads device state, `IoTDeviceVariableSource` exposes `${device.*}` in YAML conditions. Add when your app uses the platform YAML scenario engine for device orchestration. |
+| `desiredstate` | `casehub-iot-desiredstate` | Desired state convergence for IoT devices. Compile YAML goals to a `DesiredStateGraph`, compare actual vs desired, dispatch commands to converge. Supports DeviceClass-level ordering constraints (`ordering:` YAML section) — declared once, enforced across all presets. Global constraints via `casehub.iot.ordering.path`. Named preset loading with `import:` composition and `overrides:` for trigger-to-exemption rules. `TriggerDriftOverrideObserver` grants drift exemptions on matching trigger events. Add when your app manages IoT device configurations declaratively. |
 | `testing` | `casehub-iot-testing` | Test scope only. `MockDeviceProvider`, `MockDeviceRegistry`, fixture devices (Java + YAML), `StateChangeEventPublisher`. |
 
 ---
@@ -45,7 +47,7 @@ Every `DeviceEntity` carries these base fields:
 | `lastUpdated` | `Instant` | Last state change timestamp |
 | `tenancyId` | `String` | Multi-tenant isolation key |
 | `providerId` | `String` | Source provider (e.g. "homeassistant", "openhab") |
-| `location` | `String` | Nullable -- populated by OpenHAB (from thing.location), null for HA |
+| `location` | `String` | Nullable `/`-delimited path. HA: built from area/floor registries + `casehub.iot.homeassistant.location-prefix`. OpenHAB: from semantic model Location groups or thing.location |
 
 The `capabilities()` method returns a `Map<String, Object>` used by `StateChangeEvent.deriveChangedCapabilities()` to compute change sets.
 
@@ -126,6 +128,27 @@ The `deriveChangedCapabilities(DeviceEntity before, DeviceEntity after)` static 
 
 ---
 
+## ScenarioBindingEvent
+
+CDI synchronous event fired during scenario step execution to track which devices are being affected. Sealed interface in `io.casehub.iot.api` with typed variants:
+
+| Variant | When fired | Key fields |
+|---------|-----------|------------|
+| `StepStart` | After plan computation, before provisioning | `stepName`, `deviceIds` (Set) |
+| `DeviceProvisioned` | After individual device provisioned successfully | `deviceId` |
+| `DeviceFailed` | After individual device provision fails | `deviceId`, `reason` |
+| `StepComplete` | After all devices provisioned successfully | `provisioned`, `failed` (counts) |
+| `StepFailed` | After provisioning completes with failures | `provisioned`, `failed`, `failedDetails` |
+| `Clear` | On exception after `StepStart` (abnormal termination) | — |
+
+All variants carry `executionId` (step-scoped UUID) and `tenancyId`. Consumers observe with `@Observes ScenarioBindingEvent` (synchronous, not async -- ordering is guaranteed: start → per-device updates → complete).
+
+Pattern matching on specific variants: `@Observes ScenarioBindingEvent.StepStart`.
+
+Currently emitted by `DesiredStateDeliveryHandler` in the `scenario` module. Command binding (`IoTCommandPlugin`) is tracked in #131.
+
+---
+
 ## DeviceCommand
 
 Immutable command record in `io.casehub.iot.api`:
@@ -199,7 +222,54 @@ Implemented by `JpaDeviceStateHistoryProvider` in the webapp module. Not availab
 
 ## SSE Device Status Streaming
 
-`DeviceSseResource` in the webapp module (`GET /api/devices/stream`) produces `SERVER_SENT_EVENTS`. Sends an initial "snapshot" operation with all devices, then streams "replace" operations on state changes. Filters by tenancy ID via `CurrentPrincipal`.
+`DefaultIoTDeviceApi.streamDevices()` (`@PlatformStream`, `GET /api/devices/stream`) produces `SERVER_SENT_EVENTS`. Sends an initial "snapshot" `DeviceStreamEvent` with all devices, then streams "replace" events on state changes. Filters by tenancy ID via `@ContextParam`.
+
+---
+
+## Topology API (webapp)
+
+`DefaultIoTTopologyApi` (`@McpDomain("iot/topology")`) provides a device topology view combining spatial hierarchy, desired state drift status, and dependency edges from `DesiredStateGraph`.
+
+### GET /api/topology
+
+Returns `TopologyResponse` with:
+- `nodes` -- `List<TopologyNode>` -- devices with `deviceId`, `label`, `deviceClass`, `locationPath` (parsed from `DeviceEntity.location()` by splitting on `/`), `available`, `lastUpdated`, `driftStatus`, `driftDetail`
+- `edges` -- `List<TopologyEdge>` -- directed dependency edges derived from `DesiredStateGraph` ordering dependencies (`sourceDeviceId` -> `targetDeviceId`)
+- `orderingConstraints` -- `List<TopologyOrderingConstraint>` -- DeviceClass-level ordering constraints (`beforeClass` -> `afterClass`), deduplicated from the desired-state graph
+- `locationAggregates` -- `Map<String, TopologyAggregate>` -- per-location-subtree counts by drift status
+
+### DriftStatus values
+
+| Value | Meaning |
+|-------|---------|
+| `CONVERGED` | Actual matches desired (NodeStatus.PRESENT) |
+| `PERMITTED_DRIFT` | Drifted but policy allows it (DriftDecision.Exempt) |
+| `UNEXPECTED_DRIFT` | Drifted and policy requires reconciliation |
+| `ABSENT` | Expected device missing (NodeStatus.ABSENT) |
+| `UNKNOWN` | State unknown or suspended |
+| `UNMONITORED` | No desired state declared for this device |
+
+`PERMITTED_DRIFT` may be trigger-sourced — when a preset's `overrides:` rule matches a trigger event (e.g. motion sensor), `TriggerDriftOverrideObserver` grants a temporary exemption via `ExemptionStore`. The exemption carries metadata: `trigger` (TriggerSource name), `source` (triggering device ID), `preset` (active preset name), and an expiry timestamp for duration-based reverts.
+
+### SSE Stream: GET /api/topology/stream
+
+Server-sent events for live topology updates. Requires `iot-viewer` role. Two categories of events:
+
+**Device state operations:**
+- `snapshot` — initial event with all nodes
+- `update` — when device state changes
+
+**Scenario binding operations** (emitted during scenario step execution):
+- `binding-start` — step beginning, payload: `{executionId, stepName, deviceIds[]}`
+- `binding-update` — individual device provisioned/failed, payload: `{executionId, deviceId, status}` (status: `PROVISIONED` or `FAILED`)
+- `binding-complete` — step finished, payload: `{executionId, stepName, outcome, provisioned, failed}`
+- `binding-clear` — abnormal termination, payload: `{executionId}`
+
+Device state events carry `nodes` (list of `TopologyNode`). Binding events carry `binding` (map). Both use the `TopologyStreamEvent` record with `operation` field to distinguish.
+
+The `desiredstate` module is optional -- when absent, all devices appear as `UNMONITORED` with no edges.
+
+View model records are in `webapp-api` (`io.casehub.iot.webapp.rest`).
 
 ---
 
@@ -224,6 +294,30 @@ Full triage detail for a single queue entry. Enriches with CBR suggestions (load
 Returns `QueueEntryDetail` -- wraps `QueueEntrySummary` plus `workingContext`, `suggestions`, `escalationContext`, and `executionResults`.
 
 Response records are in `webapp-api` (`io.casehub.iot.webapp.resolution`).
+
+---
+
+## Simulation API (webapp)
+
+`DefaultIoTSimulationApi` (`@McpDomain("iot/simulation")`) provides temporal simulation control — start, stop, speed adjustment, and status for temporal device event profiles. Operations are available via REST (`/api/simulation`), GraphQL, and MCP.
+
+| Operation | Type | Description |
+|-----------|------|-------------|
+| `start(profile, speed)` | Mutation | Start a named temporal profile at optional speed multiplier |
+| `stop()` | Mutation | Stop the active simulation |
+| `setSpeed(speed)` | Mutation | Change simulation speed |
+| `status()` | Query | Current simulation state, emitted/failure counts |
+| `profiles()` | Query | List available temporal profile names |
+
+Temporal profiles are defined in `simulation/temporal-profiles.yaml` and resolved by the platform `TemporalProfileRegistry`. The `SimulationPayloadConverter` translates map payloads to `StateChangeEvent` for PRESENCE_SENSOR, LIGHT, THERMOSTAT, and SENSOR device classes.
+
+## Scenario Runtime (webapp)
+
+The webapp includes Pages scenario infrastructure for guided demos. Bundled scenarios in `META-INF/scenarios/` are auto-discovered by the scenario library. Three scenarios are included: `morning-routine`, `emergency`, and `full-demo` (composite).
+
+Scenarios use `delivery: 'graphql'` steps to control the simulation API and `delivery: 'aria'` steps for browser-side UI verification (spotlighting panels, waiting for device state changes).
+
+The WebSocket `/push` endpoint provides real-time event push to the scenario controller.
 
 ---
 
@@ -397,6 +491,97 @@ Both providers use `@LookupIfProperty(name = "casehub.iot.<provider>.enabled", s
 ## Dependencies
 
 `casehub-iot-api` depends on `casehub-platform-api` (shared vocabulary + CloudEvents SDK). Jackson annotations for `DeviceTypeIdResolver` polymorphic serialization (iot#5) -- `api` includes `quarkus-jackson` as a compile dependency. Provider modules depend on Quarkus REST Client, Jackson, and WebSocket/SSE extensions.
+
+---
+
+## Scenario Orchestration
+
+The `casehub-iot-scenario` module provides plugins for the platform YAML scenario engine, enabling device orchestration using the full set of concurrency primitives: parallel fan-out, barriers, quorums, conditional routing, compensation, and state machines.
+
+### Dependency
+
+```xml
+<dependency>
+    <groupId>io.casehub</groupId>
+    <artifactId>casehub-iot-scenario</artifactId>
+</dependency>
+```
+
+### iot.command — dispatch device commands
+
+```yaml
+- iot.command:
+    device: lock-front
+    action: lock
+    params:
+      force: true
+    correlation-id: my-custom-id   # optional
+```
+
+Returns `result: SENT` on success with `device`, `action`, and `correlationId` in the step output. Fails with a message on FAILED or TIMEOUT.
+
+### iot.state — read device state
+
+```yaml
+- step: check-lock
+  iot.state:
+    device: lock-front
+```
+
+Result accessible as `${result.check-lock.capabilities.isLocked}`.
+
+### Device state in conditions
+
+`IoTDeviceVariableSource` exposes live device state via the `device` prefix:
+
+```yaml
+- if: ${device.lock-front.capabilities.isLocked}
+  then:
+  - iot.command: { device: alarm-1, action: arm }
+```
+
+Available paths: `${device.<id>}`, `${device.<id>.capabilities}`, `${device.<id>.capabilities.<key>}`, `${device.<id>.deviceClass}`, `${device.<id>.providerId}`.
+
+### delivery: desired-state — converge devices to a desired state
+
+`DesiredStateDeliveryHandler` bridges the scenario engine to IoT desired-state reconciliation. Two input modes:
+
+**Inline config** — device ID to desired capabilities:
+
+```yaml
+- name: night-mode
+  delivery: desired-state
+  data:
+    light-living-1: { on: false }
+    thermostat-living-1: { mode: cool, target: 22 }
+```
+
+**Preset reference** — named preset resolved via `IoTPresetResolver`:
+
+```yaml
+- name: night-mode
+  delivery: desired-state
+  data:
+    preset: night-mode
+```
+
+Inline config resolves `deviceClass` and `label` from `DeviceRegistry` at runtime. All inline devices use `physical: false` (configuring existing devices, not provisioning hardware). Unknown device IDs fail the step immediately.
+
+Preset YAML files may include an `overrides:` section declaring trigger-to-exemption bindings — see the contributor guide's "Preset YAML Format" for the full schema. When a preset is applied, its override rules are loaded into `ActivePresetRegistry` and matched against incoming `StateChangeEvent` trigger sources.
+
+Uses one-shot reconciliation (compile → read actual state → plan transitions → provision). Returns `StepOutcome.ok` with `provisioned` count on success. Any device provision failure fails the step with per-device failure details.
+
+### Bundled scenarios
+
+Five orchestration scenarios ship in `META-INF/scenarios/`:
+
+| Scenario | Primitives |
+|----------|-----------|
+| `arm-security` | parallel, quorum, try/catch compensation |
+| `emergency-response` | if/else, parallel fan-out |
+| `nighttime-mode` | match (pattern routing) |
+| `hvac-cascade` | select (channel/signal race) |
+| `occupancy-driven` | state machine transitions |
 
 ---
 

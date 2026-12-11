@@ -41,7 +41,9 @@ Each core layer ships as three modules — `-core` (framework-neutral, all logic
 |--------|--------|---------|
 | `casehub-engine-scheduler-quartz` | `scheduler-quartz` | Quartz worker execution (RAM store). `QuartzWorkerExecutionManager`, retry service, scheduled/conditional trigger jobs |
 | `casehub-engine-scheduler-dbscheduler` | `scheduler-dbscheduler` | db-scheduler alternative (`@WorkerBackend @Priority(10)` — wins when both present). H2 in-memory by default |
-| `casehub-engine-persistence-hibernate` | `persistence-hibernate` | JPA/Panache (PostgreSQL). 7 repos, 5 entities, RLS policy applicator, tenant-aware base |
+| `casehub-engine-persistence-jpa-common` | `persistence-jpa-common` | Shared JPA entities (7), Flyway migrations (V1.0–V1.11), `TenantContextManager` (framework-neutral RLS tenant context), `RlsPolicySetup` |
+| `casehub-engine-persistence-hibernate` | `persistence-hibernate` | Quarkus JPA/Panache persistence. 7 repos, 5 entities, RLS policy applicator, tenant-aware base |
+| `casehub-engine-persistence-spring-jpa` | `persistence-spring-jpa` | Spring Data JPA implementations of all 9 persistence SPIs. `PersistenceAutoConfiguration`, `@EntityScan`, `CommandLineRunner` for RLS |
 | `casehub-engine-persistence-memory` | `persistence-memory` | In-memory thread-safe persistence for `@QuarkusTest` without Docker |
 
 ### Optional Modules
@@ -61,21 +63,27 @@ Activated by adding to the consumer's classpath — same CDI/Spring discovery pa
 | `casehub-engine-inbound` | `casehub-engine-inbound` | Connector-to-signal bridge (`InboundSignalBridge`) |
 | `casehub-engine-work-cloudevent` | `work-cloudevent` | CloudEvent bridge for distributed HumanTask/ActionGate/Judgment dispatch |
 | `casehub-engine-actor-state` | `actor-state` | Unified actor workload view via `ActorStateContributor` SPI |
+| `casehub-engine-watchdog` | `watchdog` | Watchdog → recovery bridge. `WatchdogAlertObserver`, `StallRecoveryDispatchHandler`, `DefaultStallRecoveryHandler` (7 recovery actions) |
+| `casehub-engine-eidos-routing` | `eidos-routing` | Engine-aware agent selection bridge to casehub-eidos. `EngineAwareAgentSelector` |
+| `casehub-engine-yaml-cbr` | `yaml-cbr` | YAML-core ↔ CBR bridge: outcome recording, plan-to-playbook mapping, goal-modulated playbook selection |
+| `casehub-engine-work-adapter` | `work-adapter` | Engine ↔ casehub-work bridge: HumanTask scheduling, case compensation events, judgment bindings |
+| `casehub-engine-ras-adapter` | `ras-adapter` | Engine ↔ casehub-ras bridge: `DefaultCaseTrigger` starts cases from triggered situations via `CaseHub`; `OutcomeRecorder` (`CaseOutcomeObserver`) feeds case outcomes into the RAS `OutcomeLedger`. Displaces casehub-ras's `NoOpCaseTrigger` default. Moved from casehub-ras to break the engine → desiredstate → ras → engine cycle (#1424). |
 
 ### Test Modules
 
 | Module | Folder | Purpose |
 |--------|--------|---------|
 | `casehub-engine-testing` | `testing` | `@Alternative @Priority(1)` wrappers for auto-selection in `@QuarkusTest`. `WorkResultSubmitter` test helper |
+| `casehub-engine-spring-integration-test` | `spring-integration-test` | Spring Boot composition gate — verifies all Spring modules compose into a valid `ApplicationContext` |
 
 ### Examples
 
 `examples/` contains paired `*-dsl` and `*-annotated` modules for each pattern: choreography, sequential, goap, cbr-ensemble, llm-decomposition, humantask, subcase, a2a, mcp. Plus scenario-specific annotated examples: incident-response, search-rescue, aircraft-maintenance, warehouse, wildfire-response. Not published (`deploy.skip=true`).
 
-### Relocated Modules
+### Cross-Repo Adapter Modules
 
-- `casehub-work-adapter` → `casehub-work-engine-adapter` in the casehub-work repo
-- `casehub-agency-engine-adapter` → `casehub-agency-engine-adapter` in the casehub-agency repo
+- `casehub-engine-work-adapter` (`work-adapter`) — engine-side human task and compensation bridge; casehub-work also has `casehub-engine-work-adapter` (relocated from engine)
+- `casehub-agency-engine-adapter` — lives in the casehub-agency repo (not in engine)
 
 ---
 
@@ -146,7 +154,7 @@ WorkerScheduleEvent
 
 **Worker model:** Workers return `WorkerResult` (not `Map`). `WorkerScope` is a BiFunction parameter (not ThreadLocal) — cast to `WorkerRuntime` for engine-specific methods. `WorkerRuntime` provides domain-organized facets: `signals()` → `SignalSpace`, `interests()` → `InterestSpace`, `neighbors()` → `NeighborSpace`, `rules()` → `RuleSpace`. `WorkerFunction.None` models external workers with no in-process function — use `Worker.Builder.noFunction()`.
 
-**Handler pipeline:** `DefaultWorkerExecutor` iterates `Instance<WorkerFunctionHandler>`, finds the first handler that `supports()` the function, delegates execution. Built-in handlers: `SyncAgentWorkerFunctionHandler` (runtime), `FlowWorkerFunctionHandler` (flow), `A2AWorkerFunctionHandler` (a2a), `McpWorkerFunctionHandler` (mcp), `ReActWorkerFunctionHandler` (react), `PatternWorkerFunctionHandler` (blocks-engine-adapter). All return `HandlerResult` (result + protocol metadata).
+**Handler pipeline:** `DefaultWorkerExecutor` iterates `Instance<WorkerFunctionHandler>`, finds the first handler that `supports()` the function, delegates execution. Built-in handlers: `SyncWorkerFunctionHandler` (runtime, delegates to `casehub-worker` executor), `AgentWorkerFunctionHandler` (runtime), `PersistentWorkerFunctionHandler` (runtime), `FlowWorkerFunctionHandler` (flow), `A2AWorkerFunctionHandler` (a2a), `McpWorkerFunctionHandler` (mcp), `ReActWorkerFunctionHandler` (react), `PatternWorkerFunctionHandler` (blocks-engine-adapter). All return `HandlerResult` (result + protocol metadata).
 
 ### Concurrency Budget
 
@@ -200,12 +208,23 @@ All per-case-selectable strategies extend `NamedStrategy` (from `casehub-platfor
 ### Placement Rules
 
 - **Operational SPIs** (worker provisioning, lifecycle, channels, routing, risk classification) → `api/spi/`
-- **Persistence SPIs** (`CaseMetaModelRepository`, `CaseInstanceRepository`, `EventLogRepository`, `PlanItemStore`, `SubCaseGroupRepository`) → `common-core/spi/`
+- **Persistence SPIs** (`CaseMetaModelRepository`, `CaseInstanceRepository`, `EventLogRepository`, `PlanItemStore`, `SubCaseGroupRepository`, `ConductorInboxRepository`, `WatchPatternStore`, `DenyPatternStore`, `ImprovementBlockStore`) → `common-core/spi/`
 - **Scheduler SPIs** (`JobScheduler`, `WorkerExecutionManager`, `WorkerExecutionRoutingStrategy`) → `common-core/spi/scheduler/`
 - **CDI-specific SPIs** (CDI qualifiers like `@WorkerBackend`) → `common/spi/scheduler/` (Quarkus module, not `-core`)
 - **CDI events** for optional observers → `common-core/spi/event/`
 - **Optional module SPIs** (e.g. `AgentEmbeddingProvider` in `engine-ai`, `CaseQueueEntryStore` in `queue`) → within the optional module's own `spi/` package
 - **Exception:** if an operational SPI takes `CaseInstance` or other `common-core/internal/` types as parameters, it must go in `common-core/spi/` to avoid circular dependency (`api` ← `common-core` ← `api`). `WorkOrchestrator` is the current example.
+
+### Naming Convention: Repository vs Store
+
+Persistence SPIs use two naming patterns that reflect a domain distinction:
+
+- **`*Repository`** — entity lifecycle over domain aggregates. The persisted object has identity, state transitions, and cross-references. Examples: `CaseInstanceRepository`, `EventLogRepository`, `CaseMetaModelRepository`, `SubCaseGroupRepository`.
+- **`*Store`** — record/value storage. The persisted object is a value or projection with no independent lifecycle — it exists to support a higher-level aggregate. Examples: `PlanItemStore`, `PlanVersionStore`, `ExecutionSnapshotStore`, `CaseQueueEntryStore`.
+
+**Cross-tenant access** uses a separate interface prefixed with `CrossTenant*` (e.g. `CrossTenantCaseInstanceRepository`, `CrossTenantPlanItemStore`). The same implementation class typically implements both interfaces. Callers declare which access level they need via the injected type.
+
+When adding a new persistence SPI: if the object has identity and lifecycle transitions, name it `*Repository`. If it stores records or projections owned by another aggregate, name it `*Store`.
 
 ### Adding a New SPI
 
@@ -456,7 +475,7 @@ Label-driven case queue operational layer:
 | Repo | Module | How |
 |---|---|---|
 | `claudony` | `claudony-casehub` | Implements the 4 worker provisioner SPIs, provides `ClaudonyReactiveCaseChannelProvider` |
-| `devtown` | `app` | Runtime dep — `casehub-work-engine-adapter` + `casehub-engine-planning` for HITL |
+| `devtown` | `app` | Runtime dep — `casehub-engine-work-adapter` + `casehub-engine-planning` for HITL |
 | `casehub-clinical` | `runtime` | Runtime dep — adverse event case coordination |
 
 ---

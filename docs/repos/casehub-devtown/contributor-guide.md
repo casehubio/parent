@@ -426,7 +426,7 @@ Case definitions:
 
 `CodeReviewComplianceService` produces `CodeReviewComplianceEvidence` by aggregating data from ledger (audit chain, Merkle proofs), work module (SLA compliance), engine-ledger (trust routing), and identity service (GDPR state).
 
-`DevtownComplianceSupplement` provides devtown-specific compliance data to the blocks framework.
+`DevtownComplianceSupplement` provides devtown-specific compliance data to the agency framework.
 
 ---
 
@@ -473,6 +473,8 @@ Case definitions:
 | `CoordinatedChangePort` | Cross-repo coordinated change |
 | `ReviewerAgent` | Driven-port for specialist reviewers: `capability()` + `handle(PrPayload)` |
 | `SlaCalibrationStore` | SLA calibration persistence |
+| `ReviewTriageHandler` | Domain-specific failure triage — classifies DECLINED/FAULTED review outcomes and decides retry vs escalate. `@Priority(1)` to win over agency's `LlmTriageHandler` |
+| `DevtownFailureClassifier` | Review-domain failure classification — TRANSIENT/KNOWLEDGE/INFEASIBLE based on failure reason strings |
 
 ### Merge SPIs (merge/)
 
@@ -501,22 +503,45 @@ Case definitions:
 
 All NoOp defaults are `@DefaultBean` in `app/` -- displaced by real implementations (e.g. `GitHubMergeClient`, `GitHubContributorHistoryClient`) when the `github` module is on the classpath.
 
+### Foundation SPI Wiring (app/spi/)
+
+Foundation SPIs that ship as plain classes (no CDI annotations) need CDI producers in `app/spi/` to be discovered by the engine runtime.
+
+| Producer | Produces | Purpose |
+|----------|----------|---------|
+| `PlaybookProviderProducer` | `PlaybookWorkerFunctionProvider` | Enables YAML playbook workers (workers with `steps:` blocks). Registered into `DefaultWorkerFunctionProviderRegistry` via `Instance<WorkerFunctionProvider>` collection |
+
+Playbook YAML definitions live in `review/src/main/resources/devtown/playbooks/`. See `style-review.yaml` for the pattern: agent-session steps that open, query, and close an LLM session.
+
 ---
 
-## Reviewer Agent Stubs (app/agents/)
+## Reviewer Agents (app/agents/)
 
-Four in-process stub agents implementing `ReviewerAgent`:
+### Stub Agents (priority 0)
 
 | Agent | Capability | Behavior |
 |-------|-----------|----------|
 | `SecurityReviewAgent` | `security-review` | Returns `Completed` with rate-limiting finding |
-| `ArchitectureReviewAgent` | `architecture-review` | Returns `Declined` with reason: "distributed transaction outside scope" |
+| `ArchitectureReviewAgent` | `architecture-review` | Returns `Declined` |
 | `TestCoverageReviewAgent` | `test-coverage` | Returns `Completed` with coverage finding |
-| `PerformanceAnalysisAgent` | `performance-analysis` | Stub |
+| `PerformanceAnalysisAgent` | `performance-analysis` | Returns `Failed` |
+| `StyleReviewAgent` | `style-review` | Returns `Completed` with naming finding |
+| `CodeAnalysisAgentStub` | `code-analysis` | Returns default classification (no security, no architecture crossing) |
 
-These are placeholders for future Claudony agents. The CDI wiring, channel structure, and commitment lifecycle are production-correct regardless of whether agents are in-process or out-of-process.
+### LLM Agents (priority 1 — displace stubs via ReviewerAgentRegistry)
 
-`ReviewerOutcome` is a sealed interface: `Completed(List<String> findings)` + `Declined(String reason)`.
+| Agent | Capability | System Prompt Focus |
+|-------|-----------|---------------------|
+| `LlmSecurityReviewAgent` | `security-review` | OWASP top 10, auth, injection, secrets |
+| `LlmArchitectureReviewAgent` | `architecture-review` | Structural impact, coupling, API changes |
+| `LlmStyleReviewAgent` | `style-review` | Naming, consistency, idiomatic patterns |
+| `LlmTestCoverageReviewAgent` | `test-coverage` | Untested paths, edge cases |
+| `LlmPerformanceReviewAgent` | `performance-analysis` | N+1 queries, unbounded loops, memory |
+| `LlmCodeAnalysisAgent` | `code-analysis` | PR classification: security sensitivity, architecture crossing |
+
+LLM agents extend `LlmReviewerAgent` (review/) which uses `StructuredAgentInvoker` for batched diff analysis. `ReviewerAgentRegistry` resolves the highest-priority agent per capability — deploying an LLM agent displaces only its stub, not others.
+
+`ReviewerOutcome` is a sealed interface: `Completed(List<ReviewFinding> findings)` + `Declined(String reason)` + `Failed(String reason)`. `ReviewFinding` is a domain record with `Severity`, `category`, `filePath`, `lineRange`, `message`, and `confidence` (clamped to [0.0, 1.0]).
 
 ---
 

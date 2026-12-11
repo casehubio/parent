@@ -24,7 +24,23 @@
 
 ### `public java.lang.String description()`
 
+### `public java.lang.String displayName()`
+
+### `public java.lang.String highPoleDescription()`
+
+### `public java.lang.String highPoleLabel()`
+
 ### `public java.lang.String jsonKey()`
+
+### `public java.lang.String lowPoleDescription()`
+
+### `public java.lang.String lowPoleLabel()`
+
+### `public double signedPosition(java.lang.String term)`
+
+#### Parameters
+
+- `term` (`java.lang.String`)
 
 ### `public static io.casehub.eidos.api.DispositionAxis valueOf(java.lang.String name)`
 

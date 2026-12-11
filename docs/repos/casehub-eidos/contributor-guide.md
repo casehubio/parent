@@ -14,15 +14,15 @@
 | `eidos-core/` | `casehub-eidos-core` | Pure CDI, no Quarkus | Framework-neutral implementations extracted from runtime (#169). Subpackages: `yaml/` (`EidosDescriptorModule`, `AgentDescriptorDeserializer`, `DescriptorPreprocessor`, `DescriptorForEachAdapter`), `renderer/` (`EidosRenderPipeline`, enrichment steps, `JsonExtractionUtil`), `display/` (`DefaultDisplayTermResolver`), `health/` (NoOp defaults: `NoOpAgentStateStore`, `NoOpBehavioralSignalStore`, `NoOpDispositionSignalStore`, `NoOpDispositionHealth`, `NoOpDispositionEvolution`, `NoOpCapabilityHealth`), `preferences/` (preference keys and defaults), `registrar/` (`DescriptorCollector` validation), `validator/` (`CapabilityVocabularyValidator` runtime), `template/` (`ClasspathYamlTemplateRegistrar`), `graph/` (NoOp graph implementations) |
 | `runtime/` | `casehub-eidos` | Quarkus extension | CDI registry, JPA persistence, Flyway migrations, Quarkus-specific wiring. Subpackages: `registry/jpa/` (JPA registries, entity classes, mapper, `ModelQueryConverter`), `vocabulary/` (`CdiVocabularyRegistry`), `health/` (JPA-backed signal stores, compliance attestations), `registrar/` (`AgentDescriptorBootstrap`, reactive bootstrap, `ArchetypeDeriver`), `selector/` (`SimpleAgentSelector`), `template/` (`CdiTemplateRegistry`), `renderer/` (`EidosSystemPromptRenderer` — wraps eidos-core pipeline) |
 | `annotations/` | `casehub-eidos-annotations` | Quarkus extension (nested) | Annotation-driven agent identity: `@Identity`, `@Disposition`, `@AgentGoals`, `@AgentConstraints`, `@AgentCapabilityDef` (repeatable, with `model` string shorthand + `modelTier`/`modelCapabilities` structured form), `@AgentTemplateRef`, `@ExtensionData`. Build-time processor generates `AgentDescriptorRegistrar` beans. Hybrid vocabulary validation at build time. Nested parent with `runtime/` and `deployment/` submodules |
-| `persistence-memory/` | `casehub-eidos-memory` | Optional module | `@Alternative @Priority(1)` in-memory implementations: `InMemoryAgentRegistry`, `InMemoryTemplateRegistry`, `InMemoryAgentStateStore`, `InMemoryBehavioralSignalStore` (per-signal TTL via `@ConfigProperty`), `InMemoryDispositionSignalStore` (ConcurrentHashMap + AtomicInteger, no TTL), `InMemoryRenderedPromptCache` |
+| `persistence-memory/` | `casehub-eidos-memory` | Optional module | `@Alternative @Priority(1)` in-memory implementations: `InMemoryAgentRegistry`, `InMemoryTemplateRegistry`, `InMemoryAgentStateStore`, `InMemoryBehavioralSignalStore` (per-signal TTL via `@ConfigProperty`), `InMemoryDispositionSignalStore` (ConcurrentHashMap, record key, atomic per-entry decay), `InMemoryRenderedPromptCache` |
 | `deployment/` | `casehub-eidos-deployment` | Quarkus build step | `EidosProcessor` -- registers the `eidos` feature and includes Flyway SQL resources in native image builds |
 | `vocab/` | `casehub-eidos-vocab` | Optional module | Well-known vocabularies: `SvoTerm`, `ConscientiousnessTerm`, `CasehubSlotTerm`, `BelbinTerm` (9 Belbin team roles), `DiscTerm` (4 DISC types), `ThomasKilmannTerm` (5 conflict modes), `CasehubCapabilityTerm` (hierarchical capability taxonomy), `JungianFunctionTerm` (8 cognitive functions), `MbtiTypeTerm` (16 MBTI types), `JungianEvolutionType` (4 JPAF reflection types), `BigFiveTerm`, `EnneagramTerm`, `SdiTerm`, `ModelTierTerm` (4 LLM model tiers with linear subsumption), `ArchetypeTerm` (48 sub-archetypes in 12 families), `ArchetypeFamily`, `ArchetypeCompatibility` (6-framework mapping), `ArchetypeResolver` (set-intersection derivation), `AvatarCodec` (canonical archetype index + preset code generation). Each vocabulary enum accompanied by a `VocabularyRegistrar` bean |
 | `routing/` | `casehub-eidos-routing` | Optional module | Engine-aware agent selection bridge: `EngineAwareAgentSelector` `@Alternative @Priority(1)` converts `AgentMatch` → `AgentCandidate`, delegates to engine's `AgentRoutingStrategy`. Depends on `eidos-api` + `engine-api` + `ledger-api` |
 | `graph/` | `casehub-eidos-graph` | Optional module (Jandex library) | JPA-backed knowledge graph: `JpaAgentGraphStore`, `JpaAgentGraphQuery`, `JpaAgentGraphBackfill` implementations. Entity classes: `AgentTaskEntity`, `AgentOutcomeEntity`, `AttestationRefEntity`. Flyway V3 migration. Activates by classpath presence |
-| `org-api/` | `casehub-eidos-org-api` | Pure Java | Organizational model POJOs: `OrganizationalUnit`, `AgentRelationship`, `Membership`, `RelationshipKind`, `RelationshipScope`, `AttestationGrant`, `OrgQuery`, `OrgRegistry` SPI, `OrgRegistrar` SPI, `OrgStructure` compositional DSL |
-| `org-runtime/` | `casehub-eidos-org` | Quarkus extension | `OrgBootstrap` (startup registrar discovery), `OrgGoalCompiler` (desiredstate integration), `ClasspathYamlOrgRegistrar` (META-INF/eidos/organization.yaml), `EidosOrgModule` (Jackson) |
-| `org-memory/` | `casehub-eidos-org-memory` | Optional module | `@Alternative @Priority(1)` `InMemoryOrgRegistry` with cycle detection |
-| `org-annotations/` | `casehub-eidos-org-annotations` | Quarkus extension (nested) | Annotation-driven org structure: `@OrgUnit`, `@OrgMembers`, `@Supervises` (repeatable), `@OrgRelationships`. Build-time processor generates `OrgRegistrar` beans |
+| `org-api/` | `casehub-eidos-org-api` | Pure Java | Organizational model POJOs: `OrganizationalUnit`, `AgentRelationship`, `Membership`, `RelationshipKind`, `RelationshipScope`, `AttestationGrant`, `OrgQuery`, `OrgRegistry` SPI, `OrgRegistrar` SPI, `OrgStructure` compositional DSL. Society types: `GroupPolicy` (with `dissolutionDrainTimeoutMinutes`), `FormationRules`, `RoleSpec` (with `obligations`, `permissions` norm identifiers), `RolePolicy`, `MissionSpec`, `AuthorityModel`, `NormSpecificity`, `TopologyFamily` (DISTRIBUTED/CENTRALISED/INDEPENDENT), `TopologyFamilyClassifier` SPI. Runtime types: `GroupInstance`, `ActualMembership`, `RoleAdoption`, `MissionCommitment`, `GroupLifecycleState`, `FormationOrigin`. SPIs: `GroupLifecycleService`, `GroupLifecycleListener`, `GroupInstanceStore` |
+| `org-runtime/` | `casehub-eidos-org` | Quarkus extension | `OrgBootstrap` (startup registrar discovery), `ClasspathYamlOrgRegistrar` (META-INF/eidos/organization.yaml), `EidosOrgModule` (Jackson with case-insensitive enum support), `WellKnownTopologyFamilyClassifier` (@DefaultBean — swarm/mesh→DISTRIBUTED, hive→CENTRALISED, many→INDEPENDENT), `UnsupportedGroupLifecycleService` (@DefaultBean — lifecycle impl lives in desiredstate/eidos), `UnsupportedGroupInstanceStore` (@DefaultBean) |
+| `org-memory/` | `casehub-eidos-org-memory` | Optional module | `@Alternative @Priority(1)` `InMemoryOrgRegistry` with cycle detection, `InMemoryGroupInstanceStore` with CAS versioning |
+| `org-annotations/` | `casehub-eidos-org-annotations` | Quarkus extension (nested) | Annotation-driven org structure: `@OrgUnit` (with `@GroupPolicyDef`, `@FormationRulesDef`, `@RoleSpecDef`, `@RolePolicyDef`, `@PolicyExpectation`, `@MissionSpecDef`), `@OrgMembers`, `@Supervises` (repeatable), `@OrgRelationships`. Build-time processor generates `OrgRegistrar` beans |
 | `eval/` | `casehub-eidos-eval` | Test-only, not deployed | Offline quality evaluation harness (see Eval Harness section below) |
 | `examples/` | -- | Test-only | `@QuarkusTest` integration scenarios: `agent-scenarios/` (team, cross-vocab, epistemic, tenancy, disposition, model selection), `org-scenarios/` (hierarchy, review team, customer support, clinical triage, capability matrix, YAML org), plus standalone agent examples (code-review, creative-director, medical-scribe, customer-support, child-companion, tutor) |
 
@@ -85,13 +85,13 @@ CDI ladder: `NoOpAgentStateStore @DefaultBean` (no tracking), `InMemoryAgentStat
 SPI for cognitive function activation tracking, used by JPAF personality adaptation:
 
 - `recordActivation(agentId, tenancyId, functionTerm)` -- increment activation count
-- `activationCounts(agentId, tenancyId)` -- returns `Map<String, Integer>` of function term to count
+- `activationCounts(agentId, tenancyId)` -- returns `Map<String, Double>` of function term to weight (fractional after decay)
 - `decay(agentId, tenancyId, decayFactor)` -- multiplicative decay; `decayFactor` is retention fraction (0.0 = instant reset, 1.0 = no decay)
 - `clear(agentId, tenancyId)` -- remove all activation data
 
 No TTL -- decay is explicit via `decay()` or `clear()`.
 
-CDI ladder: `NoOpDispositionSignalStore @DefaultBean`, `InMemoryDispositionSignalStore @Alternative` in `casehub-eidos-memory` (ConcurrentHashMap + AtomicInteger), `JpaDispositionSignalStore @IfBuildProperty` in runtime.
+CDI ladder: `NoOpDispositionSignalStore @DefaultBean`, `InMemoryDispositionSignalStore @Alternative` in `casehub-eidos-memory` (ConcurrentHashMap<StoreKey, ConcurrentHashMap<String, Double>>), `JpaDispositionSignalStore @IfBuildProperty` in runtime.
 
 ### DispositionHealth and Evolution
 
@@ -130,6 +130,77 @@ Eliminates duplicated matching logic between `CapabilityHealth.probe()` and `Beh
 Sealed interface: `Exact`, `Plugin(depth)`, `Specialization(depth)`, `None`. Implements `Comparable<MatchDegree>` with OWLS-MX ordering: Exact < Plugin < Specialization < None (lower depth within same type ranks higher).
 
 Used in `ResolvedCapability` (result of `CapabilityResolver.resolve()`) and `AgentMatch` (result of `AgentRegistry.find()`). Results ordered by match quality when capability is queried.
+
+### Identity Composition (EffectiveAgentResolver)
+
+`EffectiveAgentResolver` (`@ApplicationScoped`, concrete class) composes authored identity with registered overlays. It discovers `AgentIdentityOverlay` CDI beans, chains them in priority order (lower first, pipeline semantics), and asserts `agentId`/`tenancyId` invariance post-chain.
+
+**Implementing an overlay:**
+
+```java
+@ApplicationScoped
+public class MyOverlay implements AgentIdentityOverlay {
+
+    @Override
+    public AgentDescriptor apply(AgentDescriptor authored) {
+        // Return unchanged (same reference) if no modification needed
+        if (!shouldModify(authored)) return authored;
+        return authored.toBuilder().briefing("modified").build();
+    }
+
+    @Override
+    public int priority() { return 500; }
+}
+```
+
+**Overlay contract:**
+- Return the input descriptor unchanged (same object reference) if no modification is needed
+- Lower priority values run first; duplicate priorities cause fail-fast startup error
+- Pipeline semantics: each overlay receives the output of the previous overlay
+- Never mutate `agentId` or `tenancyId` -- the resolver asserts invariance and throws `IllegalStateException`
+
+**Disposition-only overlays:** Use `LivedDispositionSource` (narrow typed facade) instead of `AgentIdentityOverlay` directly. `DispositionOverlayAdapter` automatically bridges any `LivedDispositionSource` bean into the overlay chain at priority 1000.
+
+**CDI ladder:** No `@DefaultBean` needed. When no overlays are registered, the resolver returns the authored descriptor unchanged.
+
+### Agent Selection and Diversity Assessment
+
+`SimpleAgentSelector` (`@ApplicationScoped`) implements `AgentSelector` SPI. Selection pipeline: health filter → trust scoring → diversity bonus → rank by composite score.
+
+**Diversity bonus** has two additive components:
+
+1. **Unit diversity** -- `baseDelta × breadth × distanceQuality` where `breadth = min(distinctUnitCount / targetUnits, 1.0)` and `distanceQuality = min(meanOrgDistance / maxDistance, 1.0)`. Rewards evidence from structurally distant org units.
+
+2. **Actor type diversity** -- `actorTypeDelta × strongestPairWeight × actorTypeEvenness`. Rewards evidence from different mechanism types (HUMAN, AGENT, SYSTEM). Pair weights reflect epistemic independence: HUMAN↔AGENT = 1.0, HUMAN↔SYSTEM = 0.7, AGENT↔SYSTEM = 0.3. Evenness is Bulla O index [0,1] over per-type attestation counts — balanced 50:50 yields ~1.0, skewed 50:1 yields ~0.04.
+
+**SPI stack:**
+
+| Interface | Module | Purpose |
+|---|---|---|
+| `EvidenceDiversityAssessor` | `api/` | Computes `EvidenceDiversityAssessment` from attestation snapshots |
+| `EvidenceDiversityAssessment` | `api/` | Assessment record: unit counts, org distance, `actorTypeCounts`, evenness |
+| `DiversityAssessmentSource` | `api/` | Stores and retrieves assessments per agent per tenancy |
+| `DiversityBonusAppliedEvent` | `api/` | CDI event fired when bonus > 0 (observability) |
+
+**CDI ladder:**
+
+| Implementation | Module | Priority |
+|---|---|---|
+| `NoOpDiversityAssessmentSource` | `eidos-core/` | Plain Java -- test stub, not a CDI bean. `SimpleAgentSelector` uses `Instance.isResolvable()` to handle absence |
+| `InMemoryDiversityAssessmentSource` | `persistence-memory/` | `@Alternative @Priority(1)` |
+| `NoOpEvidenceDiversityAssessor` | `eidos-core/` | Plain Java -- test stub for `EvidenceDiversityAssessor` SPI |
+| `DefaultEvidenceDiversityAssessor` | `org-runtime/` | `@ApplicationScoped` -- extracts org distance + actor type from relevance snapshots |
+
+**Data flow:** `ActorTypeAttestationEnricher` (runtime) writes `attestor-type` into relevance snapshots at attestation time → `DiversityAssessmentTrustCallback` (org-runtime, implements ledger `TrustComputationCallback`) invokes `EvidenceDiversityAssessor.assess()` → result stored via `DiversityAssessmentSource.record()` → `SimpleAgentSelector` reads via `DiversityAssessmentSource.latestAssessment()` at selection time.
+
+**Evolving for future diversity dimensions.** The current `EvidenceDiversityAssessment` record covers two dimensions: unit diversity (structural) and actor type diversity (mechanism). Adding a new diversity dimension (e.g. temporal diversity -- evidence spread across time periods) requires:
+
+1. **Assessment record** -- add fields to `EvidenceDiversityAssessment`. This is a Java record, so adding fields changes all constructor call sites. Since there are no deployed instances, this is a source-compatible change with a full-build cascade fix.
+2. **Assessor** -- extend `DefaultEvidenceDiversityAssessor.assess()` to extract the new dimension's data from attestation snapshots. The assessor already iterates over all snapshots once; new dimensions add extraction logic to the same loop.
+3. **Selector component** -- add a `computeNewDimensionComponent()` method to `SimpleAgentSelector` and add its result to `computeDiversityBonus()`. Each component is an independent additive term with its own config property for the delta.
+4. **Snapshot enricher** -- if the new dimension requires data not already in the relevance snapshot, add an `LedgerAttestationEnricher` implementation (like `ActorTypeAttestationEnricher`) to write the data at attestation time.
+
+The SPI boundary (`EvidenceDiversityAssessor` → `EvidenceDiversityAssessment` → `DiversityAssessmentSource`) is intentionally a single record rather than a per-dimension extensible type. This keeps the assessment atomic -- the selector sees a consistent snapshot of all diversity dimensions for a given agent. If the number of dimensions grows beyond what a flat record supports, the record can be refactored into a composition (e.g. `UnitDiversityAssessment` + `ActorTypeDiversityAssessment` + future types) behind the same `DiversityAssessmentSource` SPI, but this is not needed for the foreseeable roadmap.
 
 ### A2A_CARD Format
 

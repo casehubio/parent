@@ -39,25 +39,30 @@ hand-coded deserializers and post-processor.
 - `yamlWorkers` (`java.util.List<YamlWorker>`)
 - `def` (`io.casehub.api.model.CaseDefinition`)
 
-### `private static WorkerFunction<?,?> buildAgentFunction(YamlWorker yw)`
-
-#### Parameters
-
-- `yw` (`YamlWorker`)
-
 ### `private static WorkerFunction<?,?> buildTypedSyncFunction(YamlWorker yw)`
 
 #### Parameters
 
 - `yw` (`YamlWorker`)
 
-### `public static io.casehub.api.model.CaseDefinition convert(YamlCaseDefinition yaml, io.casehub.api.engine.ExpressionEngineRegistry registry, io.casehub.api.spi.WorkerFunctionProviderRegistry providers)`
+### `public static io.casehub.api.model.CaseDefinition convert(YamlCaseDefinition yaml, JsonNode rawYamlNode, io.casehub.api.engine.ExpressionEngineRegistry registry, io.casehub.api.spi.WorkerFunctionProviderRegistry providers, io.casehub.platform.agent.AgentProvider agentProvider)`
+
+#### Parameters
+
+- `yaml` (`YamlCaseDefinition`)
+- `rawYamlNode` (`JsonNode`)
+- `registry` (`io.casehub.api.engine.ExpressionEngineRegistry`)
+- `providers` (`io.casehub.api.spi.WorkerFunctionProviderRegistry`)
+- `agentProvider` (`io.casehub.platform.agent.AgentProvider`)
+
+### `public static io.casehub.api.model.CaseDefinition convert(YamlCaseDefinition yaml, io.casehub.api.engine.ExpressionEngineRegistry registry, io.casehub.api.spi.WorkerFunctionProviderRegistry providers, io.casehub.platform.agent.AgentProvider agentProvider)`
 
 #### Parameters
 
 - `yaml` (`YamlCaseDefinition`)
 - `registry` (`io.casehub.api.engine.ExpressionEngineRegistry`)
 - `providers` (`io.casehub.api.spi.WorkerFunctionProviderRegistry`)
+- `agentProvider` (`io.casehub.platform.agent.AgentProvider`)
 
 ### `static AgentDescriptor convertAgentDescriptor(YamlAgentDescriptor yad, java.lang.String workerName)`
 
@@ -126,7 +131,7 @@ hand-coded deserializers and post-processor.
 
 - `yep` (`YamlExecutionPolicy`)
 
-### `private static io.casehub.engine.plan.goap.GoapAction convertGoapAction(YamlGoapAction ya)`
+### `private static GoapAction convertGoapAction(YamlGoapAction ya)`
 
 #### Parameters
 
@@ -240,6 +245,12 @@ hand-coded deserializers and post-processor.
 - `spec` (`YamlCaseSpec`)
 - `def` (`io.casehub.api.model.CaseDefinition`)
 
+### `private static io.casehub.api.model.StallRecoveryPolicy convertStallRecoveryPolicy(com.fasterxml.jackson.databind.JsonNode node)`
+
+#### Parameters
+
+- `node` (`com.fasterxml.jackson.databind.JsonNode`)
+
 ### `private static io.casehub.api.model.SubCase convertSubCase(YamlSubCaseTarget ys)`
 
 #### Parameters
@@ -253,13 +264,15 @@ hand-coded deserializers and post-processor.
 - `yaml` (`YamlCaseDefinition`)
 - `def` (`io.casehub.api.model.CaseDefinition`)
 
-### `private static void convertWorkers(java.util.List<YamlWorker> yamlWorkers, io.casehub.api.model.CaseDefinition def, io.casehub.api.spi.WorkerFunctionProviderRegistry providers)`
+### `private static void convertWorkers(java.util.List<YamlWorker> yamlWorkers, JsonNode rawYamlNode, io.casehub.api.model.CaseDefinition def, io.casehub.api.spi.WorkerFunctionProviderRegistry providers, io.casehub.platform.agent.AgentProvider agentProvider)`
 
 #### Parameters
 
 - `yamlWorkers` (`java.util.List<YamlWorker>`)
+- `rawYamlNode` (`JsonNode`)
 - `def` (`io.casehub.api.model.CaseDefinition`)
 - `providers` (`io.casehub.api.spi.WorkerFunctionProviderRegistry`)
+- `agentProvider` (`io.casehub.platform.agent.AgentProvider`)
 
 ### `private static io.casehub.api.model.routing.WorkloadConstraint convertWorkloadConstraint(YamlWorkloadConstraint ywc)`
 
@@ -278,6 +291,13 @@ hand-coded deserializers and post-processor.
 #### Parameters
 
 - `node` (`JsonNode`)
+
+### `private static JsonNode resolveRawWorker(YamlWorker yw, JsonNode rawYamlNode)`
+
+#### Parameters
+
+- `yw` (`YamlWorker`)
+- `rawYamlNode` (`JsonNode`)
 
 ### `private static void resolveTarget(YamlBinding yb, io.casehub.api.model.Binding.Builder builder, java.util.Map<java.lang.String,io.casehub.api.model.CapabilityTarget> capTargetMap)`
 

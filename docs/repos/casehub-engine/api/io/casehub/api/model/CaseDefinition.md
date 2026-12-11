@@ -58,7 +58,7 @@
 
 ### `goals` (`java.util.List<io.casehub.api.model.Goal>`)
 
-### `goapActions` (`java.util.List<io.casehub.engine.plan.goap.GoapAction>`)
+### `goapActions` (`java.util.List<io.casehub.desiredstate.goal.resolver.goap.GoapAction>`)
 
 ### `humanTaskContextConstraints` (`java.util.List<io.casehub.api.model.routing.ContextConstraint>`)
 
@@ -117,6 +117,8 @@
 ### `signalConfig` (`io.casehub.api.model.signal.SignalConfig`)
 
 ### `signals` (`java.util.List<io.casehub.api.model.SignalType<?>>`)
+
+### `stallRecoveryPolicy` (`io.casehub.api.model.StallRecoveryPolicy`)
 
 ### `stigmergyConfig` (`io.casehub.api.model.stigmergy.StigmergyConfig`)
 
@@ -222,7 +224,7 @@
 
 ### `public java.util.List<io.casehub.api.model.Goal> getGoals()`
 
-### `public java.util.List<io.casehub.engine.plan.goap.GoapAction> getGoapActions()`
+### `public java.util.List<io.casehub.desiredstate.goal.resolver.goap.GoapAction> getGoapActions()`
 
 ### `public java.util.List<io.casehub.api.model.routing.ContextConstraint> getHumanTaskContextConstraints()`
 
@@ -281,6 +283,8 @@
 ### `public io.casehub.api.model.signal.SignalConfig getSignalConfig()`
 
 ### `public java.util.List<io.casehub.api.model.SignalType<?>> getSignals()`
+
+### `public io.casehub.api.model.StallRecoveryPolicy getStallRecoveryPolicy()`
 
 ### `public io.casehub.api.model.stigmergy.StigmergyConfig getStigmergyConfig()`
 
@@ -446,11 +450,11 @@
 
 - `goalToEffectKeys` (`java.util.Map<java.lang.String,java.util.Set<java.lang.String>>`)
 
-### `public void setGoapActions(java.util.List<io.casehub.engine.plan.goap.GoapAction> goapActions)`
+### `public void setGoapActions(java.util.List<io.casehub.desiredstate.goal.resolver.goap.GoapAction> goapActions)`
 
 #### Parameters
 
-- `goapActions` (`java.util.List<io.casehub.engine.plan.goap.GoapAction>`)
+- `goapActions` (`java.util.List<io.casehub.desiredstate.goal.resolver.goap.GoapAction>`)
 
 ### `public void setHumanTaskContextConstraints(java.util.List<io.casehub.api.model.routing.ContextConstraint> constraints)`
 
@@ -607,6 +611,12 @@
 #### Parameters
 
 - `signals` (`java.util.List<io.casehub.api.model.SignalType<?>>`)
+
+### `public void setStallRecoveryPolicy(io.casehub.api.model.StallRecoveryPolicy stallRecoveryPolicy)`
+
+#### Parameters
+
+- `stallRecoveryPolicy` (`io.casehub.api.model.StallRecoveryPolicy`)
 
 ### `public void setStigmergyConfig(io.casehub.api.model.stigmergy.StigmergyConfig stigmergyConfig)`
 

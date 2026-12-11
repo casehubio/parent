@@ -30,7 +30,7 @@ testing/                    <- companion: @Alternative @Priority(200) test fixtu
 | `testing/` | `casehub-platform-testing` | `@Alternative @Priority(200)` | `FixedCurrentPrincipal`, `InMemoryGroupMembershipProvider` |
 | `config/` | `casehub-platform-config` | `@ApplicationScoped` | Scope-aware YAML + SmallRye Config |
 | `oidc/` | `casehub-platform-oidc` | `@Alternative @Priority(100) @RequestScoped` | OIDC-backed `CurrentPrincipal` |
-| `expression/` | `casehub-platform-expression` | `@ApplicationScoped` | JQ + MVEL3 + JEXL3 expression engines; `DefaultExpressionEngineRegistry`; `JQEvaluator`; `ConfigManager`; `SecretManager` |
+| `expression/` | `casehub-platform-expression` | `@DefaultBean` / `@ApplicationScoped` | Quarkus CDI wiring -- `MockConfigManager`, `MockSecretManager` (delegate to core via `SmallRyePropertySource`), `JQEvaluator` (delegates to `JQEvaluatorCore`), `ExpressionBeans` (@Produces engines). Optional `quarkus-kubernetes-config` |
 | `persistence-jpa/` | `casehub-platform-persistence-jpa` | `@ApplicationScoped` | JPA `PreferenceProvider` + `PreferenceStore` -- Flyway, scope-aware hierarchy |
 | `persistence-mongodb/` | `casehub-platform-persistence-mongodb` | `@Alternative @Priority(1)` | MongoDB `PreferenceProvider` + `PreferenceStore` -- beats JPA when co-deployed |
 | `datasource-alpha/` | `casehub-platform-datasource-alpha` | (library) | Rete alpha network -- `AlphaDataSource`, TypeNode, FilterNode, FanOutProcessor |
@@ -49,12 +49,13 @@ testing/                    <- companion: @Alternative @Priority(200) test fixtu
 | `agent-codex/` | `casehub-platform-agent-codex` | `@ApplicationScoped` | AgentBackend "codex" -- Codex CLI via `AgentRuntime` |
 | `agent-gemini/` | `casehub-platform-agent-gemini` | `@ApplicationScoped` | AgentBackend "gemini" -- native Google GenAI SDK (v1.65.0), explicit caching |
 | `agent-gemini-cli/` | `casehub-platform-agent-gemini-cli` | `@ApplicationScoped` | AgentBackend "gemini-cli" -- Gemini CLI via `AgentRuntime` |
-| `agent-langchain4j/` | `casehub-platform-agent-langchain4j` | `@ApplicationScoped` | AgentBackend "langchain4j" -- bidirectional LangChain4j interop |
-| `agent-config-core/` | `casehub-platform-agent-config-core` | (none) | Manifest types, `ManifestLoader`, `ManifestProcessor`, `ManifestCredentialResolver`, `CredentialRef` sealed interface, `ManifestResult`, `LocalModelReconciler`. Pure Java + Jackson |
+| `agent-config-core/` | `casehub-platform-agent-config-core` | (none) | Manifest types, `AgentManifestLoader`, `AgentManifestProcessor`, `AgentManifestCredentialResolver`, `CredentialRef` sealed interface, `AgentManifestResult`, `LocalModelReconciler`. Pure Java + Jackson |
 | `agent-config/` | `casehub-platform-agent-config` | `@Startup @Priority(50)` | `AgentConfigBeans` -- discovers `agent-config.yaml`, runs loader+processor, produces `ManifestResult @Singleton` |
-| `agent-router/` | `casehub-platform-agent-router` | `@ApplicationScoped` | `RoutingAgentProvider` -- four-step model resolution (alias → tier → registry → key → fail-fast) with preferVendor tiebreaking; consumes `ManifestResult`; `NoOpModelRegistry @DefaultBean` fallback |
+| `agent-router/` | `casehub-platform-agent-router` | `@ApplicationScoped` | `RoutingAgentProvider` -- four-step model resolution (alias → tier → registry → key → fail-fast) with preferVendor tiebreaking; consumes `AgentManifestResult`; `NoOpModelRegistry @DefaultBean` fallback |
 | `agent-gate/` | `casehub-platform-agent-gate` | `@Decorator @Priority(APPLICATION)` | Token bucket + concurrency gate rate limiter -- wraps RoutingAgentProvider |
 | `endpoints-memory/` | `casehub-platform-endpoints-memory` | `@Alternative @Priority(100)` | In-memory `EndpointRegistry` -- volatile, Tier 4 CDI |
+| `registry-inmem/` | `casehub-platform-registry-inmem` | `@Alternative @Priority(50)` | In-memory `RegistryService` -- volatile, heartbeat/TTL, relationships, watch |
+| `registry-jpa/` | `casehub-platform-registry-jpa` | `@Alternative @Priority(100)` | JPA `RegistryService` -- dual-core POJO, Flyway, heartbeat scheduler |
 | `endpoints-config/` | `casehub-platform-endpoints-config` | `@Startup @ApplicationScoped` | YAML endpoint populator -- `${VAR}` interpolation, multi-file |
 | `notifications/` | `casehub-platform-notifications` | `@ApplicationScoped` | REST + SSE -- list, mark-read, dismiss, unread-count, preferences, suppression |
 | `notifications-inmem/` | `casehub-platform-notifications-inmem` | `@Alternative @Priority(100)` | In-memory `NotificationStore` -- bounded eviction, cursor pagination |
@@ -66,7 +67,7 @@ testing/                    <- companion: @Alternative @Priority(200) test fixtu
 | `delivery-tracking-inmem/` | `casehub-platform-delivery-tracking-inmem` | `@Alternative @Priority(100)` | In-memory `DeliveryAttemptStore` |
 | `delivery-tracking-jpa/` | `casehub-platform-delivery-tracking-jpa` | `@ApplicationScoped` | JPA `DeliveryAttemptStore` -- `SKIP LOCKED` claims, retention purge, tenant-scoped queries |
 | `digest-inmem/` | `casehub-platform-digest-inmem` | `@Alternative @Priority(100)` | In-memory `DigestBuffer` |
-| `digest-jpa/` | `casehub-platform-digest-jpa` | `@ApplicationScoped` | JPA `DigestBuffer` -- drain via SELECT+DELETE in transaction |
+| `digest-jpa/` | `casehub-platform-digest-jpa` | `@ApplicationScoped` | JPA `DigestBuffer` -- locked drain and transactional handoff to delivery tracking |
 | `subscriptions/` | `casehub-platform-subscriptions` | `@ApplicationScoped` | Subscription matching engine + REST -- alpha network wiring, expression compilation |
 | `subscriptions-inmem/` | `casehub-platform-subscriptions-inmem` | `@Alternative @Priority(100)` | In-memory `SubscriptionStore` -- scope-aware, CDI events |
 | `subscriptions-jpa/` | `casehub-platform-subscriptions-jpa` | `@ApplicationScoped` | JPA `SubscriptionStore` -- OR-disjunction scope queries, JSON TEXT columns |
@@ -87,11 +88,13 @@ testing/                    <- companion: @Alternative @Priority(200) test fixtu
 | `spring-testing/` | `casehub-platform-spring-testing` | (none) | Spring test support -- test fixtures for Spring-based consumers |
 | `platform-view-core/` | `casehub-platform-view-core` | (none) | Framework-neutral view evaluation POJOs |
 | `platform-view-spring/` | `casehub-platform-view-spring` | Spring `@AutoConfiguration` | Spring auto-config for subject views |
-| `expression-core/` | `casehub-platform-expression-core` | (none) | Framework-neutral expression engine POJOs |
+| `expression-core/` | `casehub-platform-expression-core` | (none) | Framework-neutral expression engine POJOs -- `PropertySource` (config abstraction), `ConfigManagerCore`, `SecretManagerCore`, `JQEvaluatorCore`, `PropertyMapBuilder`, expression engines (MVEL, JQ, JEXL) |
+| `expression-spring/` | `casehub-platform-expression-spring` | Spring `@AutoConfiguration` | Spring auto-config for expression engines, `ConfigManager`, `SecretManager`, `JQEvaluatorCore` -- `EnvironmentPropertySource` wraps Spring `Environment`. Included in `spring-boot-starter` |
 | `governance-core/` | `casehub-platform-governance-core` | (none) | Framework-neutral policy enforcer POJOs |
 | `identity-core/` | `casehub-platform-identity-core` | (none) | Framework-neutral identity resolution POJOs |
-| `mcp/` | `casehub-platform-mcp` | `@ApplicationScoped` | MCP hierarchical model -- `GraphQLModelScanner` (auto-discovers domains from `@GraphQLApi`, class-based `@McpDomain`, or interface `@McpDomain`), `DynamicToolRegistrar`, `McpResourceRegistryBridge`, `DomainResourceRegistrar` |
-| `mcp-core/` | `casehub-platform-mcp-core` | (none) | Framework-neutral MCP POJOs |
+| `mcp/` | `casehub-platform-mcp` | `@ApplicationScoped` | MCP hierarchical model -- `GraphQLModelScanner` (auto-discovers domains from `@GraphQLApi`, class-based `@McpDomain`, or interface `@McpDomain`; also discovers `DomainReportProvider` beans), `DynamicToolRegistrar` (McpCapabilityException interception → McpOperationResult success response; auto-registers `<domain>_report` tools from DomainReportProvider), `LandscapeReportService @McpDomain("landscape")` (parallel fan-out aggregator), `McpResourceRegistryBridge`, `DomainResourceRegistrar` |
+| `mcp-dispatch/` | `casehub-platform-mcp-dispatch` | `@ApplicationScoped` | Dispatch-mode navigation tools -- `CaseHubMcpTools` (`casehub_model`, `casehub_search`) on the named MCP server `casehub`. Kept out of `mcp/` so standalone stdio servers (single server configuration) can use the infrastructure alone |
+| `mcp-core/` | `casehub-platform-mcp-core` | (none) | Framework-neutral MCP POJOs + `PlatformLandscape` (aggregated domain report) |
 | `graphql/` | `casehub-platform-graphql` | (none) | GraphQL foundation -- `@CustomScalar("JSON")`, `PageInput`/`PageInfo`/`PageResult<T>` pagination, `GraphQLError` (RFC 7807) |
 | `graphql-client/` | `casehub-graphql-client` | (none) | Typed CaseHub GraphQL client -- `@GraphQLClientApi` per domain (`CaseClient`, `WorkItemClient`, `LedgerClient`, `QhorusClient`) |
 | `generator-common/` | `casehub-platform-generator-common` | (none) | Shared generator infrastructure -- `McpDomainJandexScanner` (scans `@McpDomain` on interfaces and classes), `DomainScanResult`, `AbstractGeneratorMojo`, `AbstractVerifyMojo`, `JandexTypeConverter` |
@@ -116,15 +119,17 @@ testing/                    <- companion: @Alternative @Priority(200) test fixtu
 | `agent-gemini-cli-core/` | `casehub-platform-agent-gemini-cli-core` | (none) | Framework-neutral Gemini CLI agent POJOs |
 | `agent-router-core/` | `casehub-platform-agent-router-core` | (none) | Framework-neutral agent router POJOs |
 | `agent-gate-core/` | `casehub-platform-agent-gate-core` | (none) | Framework-neutral agent gate POJOs |
-| `agent-langchain4j-core/` | `casehub-platform-agent-langchain4j-core` | (none) | Framework-neutral LangChain4j agent POJOs |
 | `acl-worker/` | `casehub-platform-acl-worker` | `@Provider` | Worker credential filter -- token lookup, tenancy validation, `FailClosedWorkerScopeExtractor @DefaultBean` |
 | `schema-generator/` | `casehub-platform-schema-generator` | (none) | JSON Schema generation -- victools/jsonschema-generator (Draft 2020-12), `SealedHierarchyModule`, `ShorthandModule` |
 | `drift-detection/` | `casehub-platform-drift-detection` | (Maven Enforcer) | Drift detection custom rule -- detects hand-written types in codegen-managed packages |
 | `platform-pdf/` | `casehub-platform-pdf` | `@ApplicationScoped` | HTML-to-PDF with PDF/A-2b conformance -- OpenHTMLtoPDF + PDFBox 3.0.3. Displaces `NoOpPdfGenerator @DefaultBean` |
-| `platform-signing/` | `casehub-platform-signing` | `@ApplicationScoped` | EU DSS 6.2 document signing -- PAdES PDF + CAdES detached. Displaces `NoOpDocumentSigningService @DefaultBean` |
+| `platform-signing/` | `casehub-platform-signing` | `@ApplicationScoped` | EU DSS 6.2 document signing -- PAdES PDF + CAdES detached. `SignatureTokenProvider` SPI for pluggable key-material backends. Displaces `NoOpDocumentSigningService @DefaultBean` |
+| `platform-signing-pkcs11/` | `casehub-platform-signing-pkcs11` | `@Alternative @Priority(APPLICATION+1)` | PKCS#11/HSM-backed `SignatureTokenProvider`. Displaces `KeyStoreManager` when on classpath |
 | `yaml-codegen/` | `casehub-platform-yaml-codegen` | (Maven plugin) | YAML codegen -- generates Java records/POJOs from JSON Schema via jsonschema2pojo-core |
 | `llm-config/` | `casehub-platform-llm-config` | `@ApplicationScoped` | LLM config wizard -- vendor discovery, credential validation, model listing |
 | `llm-config-core/` | `casehub-platform-llm-config-core` | (none) | Framework-neutral LLM config types -- `LlmConfigApi` SPI, request/result records |
+| `rule-language-api/` | `casehub-platform-rule-language-api` | (none) | Zero-dependency types for the rule language: model descriptor (types, properties, relations, enum values), tree types (sealed `Clause`/`Thing`/`Value`), `ClauseResult`, diagnostics. Pure Java |
+| `rule-language/` | `casehub-platform-rule-language` | (none) | Rule language implementation: `ReflectionModelProvider`, lexicon builder, clause shapes, word classes (20 equivalences, contractions, ignorable words), phrase resolver, `ClauseChecker` (the entry point), `ClauseRenderer` (round-trip verified), `MvelFilterCompiler`. Framework-neutral. Depends on `rule-language-api`, `template-registry-api`, `template-registry`, `template-registry-nlp-svo` |
 | `notifications-core/` | `casehub-platform-notifications-core` | (none) | Framework-neutral notification POJOs |
 | `notifications-inmem-core/` | `casehub-platform-notifications-inmem-core` | (none) | Framework-neutral in-memory notification store POJOs |
 | `notification-settings-inmem-core/` | `casehub-platform-notification-settings-inmem-core` | (none) | Framework-neutral notification settings POJOs |
@@ -134,6 +139,8 @@ testing/                    <- companion: @Alternative @Priority(200) test fixtu
 | `delivery-channel-inmem-core/` | `casehub-platform-delivery-channel-inmem-core` | (none) | Framework-neutral delivery channel POJOs |
 | `datasource-inmem-core/` | `casehub-platform-datasource-inmem-core` | (none) | Framework-neutral datasource registry POJOs |
 | `endpoints-memory-core/` | `casehub-platform-endpoints-memory-core` | (none) | Framework-neutral endpoint registry POJOs |
+| `registry-inmem-core/` | `casehub-platform-registry-inmem-core` | (none) | Framework-neutral InMemoryRegistryService + HeartbeatScheduler POJOs |
+| `registry-jpa-common/` | `casehub-platform-registry-jpa-common` | (none) | JPA entities, Flyway migrations, framework-neutral JpaRegistryService POJO |
 | `endpoints-config-core/` | `casehub-platform-endpoints-config-core` | (none) | Framework-neutral endpoint config POJOs |
 | `acl-inmem-core/` | `casehub-platform-acl-inmem-core` | (none) | Framework-neutral in-memory ACL POJOs |
 | `callback-inmem-core/` | `casehub-platform-callback-inmem-core` | (none) | Framework-neutral callback in-memory POJOs |
@@ -149,6 +156,30 @@ testing/                    <- companion: @Alternative @Priority(200) test fixtu
 
 ## Internal Architecture
 
+### Template Registry: Complete-Match Query
+
+The structural matcher (`template-registry-nlp-svo`) supports a **complete-match** query alongside its existing best-match mode. The complete-match query (`MatchingStrategy.matchAllComplete`) returns every alignment of a pattern that consumes every input token -- no score, no threshold, no candidate filter. It is used by the rule language (`rule-language/`) for clause matching where every word must be accounted for and two readings produce an ambiguity rejection, not a winner.
+
+Key properties: `CompleteMatch` carries the `PatternRef` and a slot map (`Map<String, List<AnnotatedToken>>`); `CompleteMatches` carries all matches plus a step count and a capped flag for the step limit. Surface-form comparison (`LiteralMode.SURFACE`) is case-insensitive. The existing best-match path is unchanged.
+
+### Template Registry: Namespace Configuration and Guards
+
+Namespaces can opt into stricter matching via `NamespaceMatchConfig` on `TemplateNamespace`:
+
+| Flag | Default | Effect |
+|------|---------|--------|
+| `completeMatchMode` | false | Routes to `matchAllComplete` + `ClauseBoundaryFilter` instead of the partial-match path. Result is `Matched(complete=true, score=1.0)` or `Unmatched`. |
+| `governance` | false | Blocks auto-registration of learned variations in the adaptive tier (`AdaptiveTemplateRegistry`). LLM classification still runs. |
+| `literalMode` | LEMMA | `SURFACE` uses case-insensitive surface form comparison with `CriticalWordTable` equivalences instead of lemma matching. |
+
+The three flags compose independently.
+
+**Clause boundary filter** (`ClauseBoundaryFilter` in `template-registry-nlp-svo`): when `completeMatchMode` is on, alignments are post-filtered. A slot crosses a clause boundary when it captures: a subordinating conjunction (`SCONJ`) after its first token, a coordinating conjunction (`CCONJ`) after its first token, a finite verb (`AUX`/`VERB`) after noun content, or a discourse marker ("actually", "however") after its first token. Uses POS tags already on `AnnotatedToken`.
+
+**Adaptive tier constraint enforcement** (`AdaptiveTemplateRegistry.adaptiveFallback`): after the LLM returns a classification, extracted fields are validated against `VariableConstraint`. An `EnumConstraint` value outside the allowed set, or a blank required `StringConstraint`, returns `Unmatched`.
+
+**Completeness flag**: `TemplateMatch.Matched.complete()` indicates whether all required slots are filled and all tokens consumed. The existing 6-arg constructor defaults to `false`.
+
 ### @DefaultBean Displacement Pattern
 
 Every SPI in `platform-api/` gets a `@DefaultBean` implementation in `platform/`. When a real implementation (e.g. `casehub-platform-oidc`) is on the classpath, CDI displaces the mock automatically. No exclusion config needed.
@@ -158,7 +189,7 @@ Two patterns exist:
 | Pattern | Used by | Behaviour |
 |---------|---------|-----------|
 | **Configurable mock** | `PreferenceProvider`, `CurrentPrincipal`, `GroupMembershipProvider` | Returns `@ConfigProperty` values -- tests set specific returns |
-| **Silent no-op** | `CaseMemoryStore`, `AgentProvider`, `AccessControlProvider`, `ExpressionEngineRegistry`, `PreferenceStore`, `PreferenceSchemaRegistry`, `CredentialResolver`, `DataSourceRegistry`, `EndpointRegistry`, `MarshallerRegistry`, `NotificationStore`, `SubscriptionStore`, `SuppressionStore`, `NotificationPreferenceStore`, `DeliveryAttemptStore`, `DigestBuffer`, `DeliveryChannelRegistry`, `SubjectViewStore`, `ViewMembershipTracker`, `CrossTenantSubjectViewStore`, `DIDResolver`, `ActorDIDProvider`, `EventTypeRegistry`, `EntityWatcherProvider`, `StrategyResolver`, `DisplayTermResolver`, `PdfGenerator`, `DocumentSigningService`, `DocumentVerificationService`, `McpResourceRegistry`, `ModelRegistry` (`NoOpModelRegistry`), `CallbackRegistry`, `LlmCredentialStore`, `SessionIsolator`, `WorkerCredentialStore`, `AgentCredentialValidator`, `WorkerAuthorizationPolicy` (`AutoApproveWorkerAuthorizationPolicy`) | Returns empty/void -- system works without the capability |
+| **Silent no-op** | `CaseMemoryStore`, `AgentProvider`, `AccessControlProvider`, `ExpressionEngineRegistry`, `PreferenceStore`, `PreferenceSchemaRegistry`, `CredentialResolver`, `DataSourceRegistry`, `EndpointRegistry`, `RegistryService`, `MarshallerRegistry`, `NotificationStore`, `SubscriptionStore`, `SuppressionStore`, `NotificationPreferenceStore`, `DeliveryAttemptStore`, `DigestBuffer`, `DeliveryChannelRegistry`, `SubjectViewStore`, `ViewMembershipTracker`, `CrossTenantSubjectViewStore`, `DIDResolver`, `ActorDIDProvider`, `EventTypeRegistry`, `EntityWatcherProvider`, `StrategyResolver`, `DisplayTermResolver`, `PdfGenerator`, `DocumentSigningService`, `DocumentVerificationService`, `McpResourceRegistry`, `ModelRegistry` (`NoOpModelRegistry`), `CallbackRegistry`, `LlmCredentialStore`, `SessionIsolator`, `WorkerCredentialStore`, `AgentCredentialValidator`, `WorkerAuthorizationPolicy` (`AutoApproveWorkerAuthorizationPolicy`), `ServiceConnectionProvider` (`NoOpServiceConnectionProvider` -- reports `DISCONNECTED`, `getAccessToken()` throws `ServiceConnectionException`) | Returns empty/void -- system works without the capability |
 
 ### CDI Priority Ladder
 
@@ -230,6 +261,8 @@ Same composite pattern for `ActorDIDProvider` -- `ConfiguredActorDIDProvider` (@
 6. REST + SSE endpoints expose to clients
 7. `DeliveryChannelRegistry` maps channels to `NotificationDeliverer` implementations
 8. Delivery tracked by `DeliveryAttemptStore`; digests buffered by `DigestBuffer`
+
+Digest dispatch uses `DigestBuffer.drain(key, transfer)` to persist the delivery attempt before removing buffered notifications. Both JPA adapters execute this handoff in one transaction and select rows with `PESSIMISTIC_WRITE` / `SKIP LOCKED`, so overlapping drains do not return the same rows. Pair persistent digest and tracking adapters on the same database and transaction manager. The transfer must propagate persistence or serialization failures so the transaction rolls back; external delivery runs after commit. Guaranteed attempts carry a retry deadline using `casehub.delivery.retry.claim-timeout` (default five minutes), allowing recovery if the process stops before confirmation. Delivery remains at least once: a crash after an external send but before confirmation can cause a retry; deliverers must handle duplicates, and the lease must exceed normal send duration.
 9. Engagement events (`EngagementType`: OPENED/CLICKED/DISMISSED/REPLIED/CONVERTED) recorded via `EngagementCallbackHandler`
 
 **Quiet hours integration:** `QuietHoursAction.BUFFER_FOR_DIGEST` buffers suppressed notifications instead of dropping them. They are flushed to digest on the next scheduled flush.
@@ -248,9 +281,9 @@ Same composite pattern for `ActorDIDProvider` -- `ConfiguredActorDIDProvider` (@
 
 `LambdaExpression<C, R>` wraps `Function<C, R>` -- implements both `ExpressionEvaluator` and `CompiledExpression`. Type key `"lambda"`. Intentionally outside the registry flow -- no engine exists for it.
 
-**ConfigManager** (`@DefaultBean` in expression module): Delegates to SmallRye Config (MicroProfile Config API). `configMap(name)` sweeps properties with `{name}.` prefix, builds nested maps from dotted keys. Kubernetes ConfigMap integration via optional `quarkus-kubernetes-config` dependency.
+**ConfigManager** (`ConfigManagerCore` in expression-core): Framework-neutral implementation using `PropertySource` abstraction. `configMap(name)` sweeps properties with `{name}.` prefix, builds nested maps via `PropertyMapBuilder`. Quarkus: `MockConfigManager @DefaultBean` wraps with `SmallRyePropertySource` + optional `quarkus-kubernetes-config`. Spring: `ExpressionSpringAutoConfiguration` wraps with `EnvironmentPropertySource` + optional `spring-cloud-kubernetes-fabric8-config`.
 
-**SecretManager** (`@DefaultBean` in expression module): Reads secrets from config properties with prefix `casehub.platform.secrets.{secretName}.{property}`. Same Kubernetes Secret integration pattern.
+**SecretManager** (`SecretManagerCore` in expression-core): Framework-neutral implementation using `PropertySource`. Reads secrets from properties with prefix `casehub.platform.secrets.{secretName}.{property}`. Same dual-framework pattern as ConfigManager.
 
 ### Agent Configuration Manifest
 
@@ -274,10 +307,10 @@ agent-config.yaml files → ManifestLoader → ManifestProcessor → existing SP
 
 **ManifestProcessor pipeline (in agent-config-core):**
 
-1. **Providers → Credentials:** Resolve `env:`/`file:`/`ref:` references via `ManifestCredentialResolver`, validate against `VendorInfo.requiredFields()` (injected as `Map<String, List<String>>` by Quarkus layer), store in `LlmCredentialStore` as `"cloud-{vendorKey}"` (matches `BackendInstanceFactory` pattern)
+1. **Providers → Credentials:** Resolve `env:`/`file:`/`ref:` references via `AgentManifestCredentialResolver`, validate against `VendorInfo.requiredFields()` (injected as `Map<String, List<String>>` by Quarkus layer), store in `LlmCredentialStore` as `"cloud-{vendorKey}"` (matches `BackendInstanceFactory` pattern)
 2. **Models → Registry:** Register via `MutableModelRegistry.replaceSource("manifest", 8, models)`. Priority 8 sits above cloud sources (5) but below per-tenant runtime config (10)
 3. **Local models → Reconciliation:** Delegate to `LocalModelReconciler` functional interface (Quarkus layer provides implementation via `OllamaModelSource` + `LlmConfigService.pullModel()`)
-4. **Aliases + Defaults → ManifestResult:** Convert `AliasDeclaration` → `ModelQuery`, produce `ManifestResult` record consumed by `RouterBeans`
+4. **Aliases + Defaults → ManifestResult:** Convert `AliasDeclaration` → `ModelQuery`, produce `AgentManifestResult` record consumed by `RouterBeans`
 
 **Credential reference resolution chain:**
 - `env:VAR` → `System.getenv()` (dev, CI)
@@ -296,7 +329,6 @@ agent-config.yaml files → ManifestLoader → ManifestProcessor → existing SP
 
 CDI tier for `AgentProvider`:
 - Tier 0: `NoOpAgentProvider @DefaultBean` (platform/) -- fallback
-- Tier 1: `ChatModelAgentProvider @Alternative @Priority(1)` (agent-langchain4j/) -- any LangChain4j ChatModel
 - Tier 10: `ClaudeAgentProvider @Alternative @Priority(10)` (agent-claude/) -- native Claude CLI
 - Decorator: `GatedAgentProvider @Decorator @Priority(APPLICATION)` (agent-gate/) -- token bucket + concurrency gate, wraps any provider
 
@@ -305,11 +337,6 @@ CDI tier for `AgentProvider`:
 `AgentMcpServer` sealed interface with three transport variants: `Stdio(command, args, env)`, `Sse(url, headers)`, `Http(url, headers)`.
 
 `agent-claude/` wraps the Claude Code CLI via the Spring AI Community `claude-code-sdk` 1.0.0. `ClaudeAgentClient` manages subprocess lifecycle, semaphore gating, wall-clock timeout, and message-to-AgentEvent mapping via `MessageEventMapper`. `ClaudeAgentSession` implements serial multi-turn with IDLE/ACTIVE/CLOSED state machine. First `query()` calls `connect()`; subsequent calls use `query()` on the same session.
-
-`agent-langchain4j/` provides bidirectional interop:
-- `ChatModelAgentProvider` wraps any LangChain4j `ChatModel` as `AgentProvider`. Discovers `@Default ChatModel` beans, filters out `AgentProviderChatModel` to avoid circular injection. Supports streaming via `StreamingChatModel` detection.
-- `AgentProviderChatModel` / `AgentSessionChatModel` wrap `AgentProvider` as LangChain4j `ChatModel`. Blocks on Mutiny pipeline, collects text deltas, maps to `AiMessage`.
-- `AgentEventBridge` converts LangChain4j streaming responses into `Multi<AgentEvent>`.
 
 ### Access Control Architecture
 
@@ -386,16 +413,25 @@ These are deliberately separate SPIs — document signing requires X.509 certifi
 
 `platform-signing/` implements document sealing via EU DSS 6.2:
 - `document/` — core signing and verification:
-  - `KeyStoreManager @ApplicationScoped` — wraps `Pkcs12SignatureToken`, `@Inject` from `DssSigningConfig`. Shared by `DssDocumentSigningService`, `CertificateExpiryScheduler`, and `TenantKeyStoreResolver`
-  - `DssDocumentSigningService` — 3-step DSS flow: `getDataToSign()` → `token.sign()` → `signDocument()`. Stateless per call
+  - `SignatureTokenProvider` interface — pluggable token source SPI (`isAvailable()`, `getToken()`, `resolveKey()`, `getKeys()`, `resolveCertificateChain()`). `DssDocumentSigningService` and monitoring classes inject this instead of a concrete token implementation
+  - `KeyStoreManager @ApplicationScoped implements SignatureTokenProvider` — wraps `Pkcs12SignatureToken`, `@Inject` from `DssSigningConfig`. The default PKCS#12 token provider. Also used directly by `KeyStoreRotationService` and `TenantKeyStoreResolver` (PKCS#12-specific)
+  - `DssDocumentSigningService` — 3-step DSS flow: `getDataToSign()` → `token.sign()` → `signDocument()`. Uses `resolveCertificateChain()` from the token provider for external cert chain support. Stateless per call
   - `DssDocumentVerificationService` — `SignedDocumentValidator.fromDocument()` with optional `TrustedListManager` as trusted cert source
   - `TrustedListManager @ApplicationScoped` — EU LOTL loading via `dss-tsl-validation` (`TLValidationJob.onlineRefresh()`). File-cached 24h. Disabled when `casehub.signing.trusted-list-url` absent
 - `lifecycle/` — certificate lifecycle management:
-  - `CertificateExpiryMonitor` — scans keystore certificates, fires `CertificateExpiryEvent` CDI event when within threshold. Clock-injected for deterministic tests
+  - `CertificateExpiryMonitor` — scans token provider certificates via `SignatureTokenProvider.getKeys()`, fires `CertificateExpiryEvent` CDI event when within threshold. Clock-injected for deterministic tests
   - `CertificateExpiryScheduler` — `@Scheduled(every = "6h")` driver
-  - `KeyStoreRotationService` — atomic `AtomicReference<KeyStoreManager>` swap. Failed rotations (wrong password, missing file) keep the old manager — no signing downtime
+  - `KeyStoreRotationService` — atomic `AtomicReference<KeyStoreManager>` swap. PKCS#12-specific. Failed rotations (wrong password, missing file) keep the old manager — no signing downtime
 - `tenant/` — multi-tenant keystore support:
-  - `TenantKeyStoreResolver` — maps tenancyId to per-tenant PKCS#12 via `TenantKeyStoreConfig`. ConcurrentHashMap cache (one `KeyStoreManager` per tenant, created on first resolve). Unknown tenants fall back to the default `KeyStoreManager`
+  - `TenantKeyStoreResolver` — maps tenancyId to per-tenant PKCS#12 via `TenantKeyStoreConfig`. ConcurrentHashMap cache (one `KeyStoreManager` per tenant, created on first resolve). Unknown tenants fall back to the default `KeyStoreManager`. PKCS#12-specific
+
+`platform-signing-pkcs11/` provides an alternative `SignatureTokenProvider` backed by PKCS#11/HSM:
+- `Pkcs11TokenProvider @Alternative @Priority(APPLICATION+1) implements SignatureTokenProvider` — wraps DSS `Pkcs11SignatureToken`. Displaces `KeyStoreManager` when on classpath. Config: `casehub.signing.pkcs11.*` (libraryPath, slot, pin, certChainPath, certChainType, certChainPassword, keyAlias)
+- `CertificateChainLoader` — loads certificate chain from local PEM (`.pem`/`.crt`) or PKCS#12 file. Public data only — private key stays in HSM
+- `Pkcs11SigningConfig @ConfigMapping(prefix = "casehub.signing.pkcs11")` — all properties Optional for safe classpath presence
+- `resolveCertificateChain()` returns external chain when configured, falls back to key's built-in chain
+
+**Adding new token backends:** implement `SignatureTokenProvider`, register as `@Alternative @Priority(APPLICATION+N)` where N > 1 (or use `@DefaultBean` if it should be the last resort). The signing service picks up whichever provider CDI selects.
 
 **PDFBox version constraint:** `platform-pdf` uses PDFBox 3.0.3 (via OpenHTMLtoPDF 1.1.37). `platform-signing` uses PDFBox 3.0.4 (via DSS 6.2). Both 3.0.x — binary compatible. Maven resolves to 3.0.4. If either dependency bumps PDFBox major version, alignment must be verified.
 
@@ -413,6 +449,26 @@ Cross-domain actor overload detection and automated work redistribution. The SPI
 
 ---
 
+### Service Connection Architecture
+
+`ServiceConnectionProvider` is a **derived view**: it owns no storage. `ServiceConnectionProviderCore` (`authn-social-core`) is a facade over three existing pieces:
+
+| Collaborator | Role |
+|--------------|------|
+| `OAuthTokenStore` | Source of truth: one `OAuthTokenRecord` per (actorId, provider, tenancyId) written by social login |
+| `ScopeRegistry` (`ScopeRegistryCore`, `authn-core`) | Required scopes per provider, aggregated across consumers |
+| `OAuthTokenManagerCore` | Token validity check, refresh via `TokenRefreshClient`, revocation |
+
+Status is computed on every call. No token means `DISCONNECTED`. Otherwise `ScopeRegistry.missingScopes(provider, token.grantedScopes())` decides: empty means `CONNECTED`, non-empty means `PARTIAL`. Because the view is derived, it cannot drift from the token store. A new consumer that registers more scopes immediately flips existing connections to `PARTIAL`. `listConnections()` unions providers that have a token with `ScopeRegistry.registeredProviders()`.
+
+**Scope registration.** `@RequiresScopes(provider, scopes)` (platform-api) is a type-level annotation. The Quarkus `AuthnBeans` producer scans CDI beans via `BeanManager`. `AuthnSpringAutoConfiguration` scans the application context, unwrapping AOP proxies. Each annotated class is registered as a consumer, so `requiredScopes(provider, consumer)` can attribute scopes.
+
+**Login-time scope merging.** `ScopeMergingLoginCustomizer` (`authn-core`) is an optional constructor argument to `AuthenticationRouterCore`. Before `initiate()` dispatches to a provider, the router calls `customize(context, context.method())`. That adds the provider's registered scopes as the `additionalScopes` hint, which `AbstractOAuthAuthenticationProvider` appends to the authorization request. `casehub.authn.merge-service-scopes=false` turns it into a pass-through (`AuthnConfig` / `AuthnSpringProperties`).
+
+**Incremental consent.** `IncrementalConsentHandlerCore` (`authn-social-core`) keeps a map of `AbstractOAuthAuthenticationProvider` keyed by `method()`. It re-runs `initiate()` with origin `incremental-consent`, the existing principal and `additionalScopes = missingScopes`. It then returns the resulting `OAuthChallengeResponse` as a `ConsentRequest` (`challengeId` becomes `state`). Completion goes through the normal OAuth callback, which updates the stored token's granted scopes.
+
+**Default bean.** `NoOpServiceConnectionProvider` exists twice: as a POJO in `platform-core` and as a `@DefaultBean` in `platform`. It is a silent no-op for reads and fails closed for `getAccessToken()`, so code that calls external APIs never gets a token when no social stack is installed. The real `ServiceConnectionProviderCore`, `ScopeRegistryCore`, `IncrementalConsentHandlerCore` and `ScopeMergingLoginCustomizer` are produced by `AuthnBeans` (Quarkus) and `AuthnSpringAutoConfiguration` (Spring).
+
 ## Dependencies
 
 ### Depends On
@@ -422,7 +478,6 @@ Cross-domain actor overload detection and automated work redistribution. The SPI
 - jackson-jq 1.6.0 (expression module)
 - MVEL3 3.0.0-SNAPSHOT from JBoss Nexus snapshots (expression module)
 - Commons JEXL 3.4.0 (expression module)
-- LangChain4j 1.14.1 (agent-langchain4j module)
 - Spring AI Community `claude-code-sdk` 1.0.0 (agent-claude module)
 - `quarkus-kubernetes-config` (optional, expression module -- for K8s ConfigMap/Secret integration)
 

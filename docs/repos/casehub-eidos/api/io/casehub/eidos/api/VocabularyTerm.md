@@ -4,7 +4,8 @@
 
 **Kind:** `interface`
 
-A term within a vocabulary. Implemented by enum constants.
+A term within a vocabulary. Implemented by enum constants or data-driven records
+(see `DataDrivenTerm`).
 
 <p>`.exactMatch` and `.axisExactMatch` are independent. A term may implement
 either, both, or neither. The registry routes axis-aware and axis-unaware lookups to the
@@ -12,6 +13,8 @@ appropriate method independently — calling the axis-unaware overload against a
 (which only implements axisExactMatch) returns `Optional.empty()`, which is correct.
 
 ## Methods
+
+### `public default java.lang.String adjective()`
 
 ### `public default java.util.List<java.lang.String> aliases()`
 
@@ -36,11 +39,19 @@ no compile-time enforcement exists for the target-vocabulary dimension.
 - `targetVocab` (`java.lang.Class<?>`)
 - `axis` (`io.casehub.eidos.api.DispositionAxis`)
 
+### `public default double axisSignalWeight(io.casehub.eidos.api.DispositionAxis axis)`
+
+#### Parameters
+
+- `axis` (`io.casehub.eidos.api.DispositionAxis`)
+
 ### `public default java.util.List<io.casehub.eidos.api.DispositionValue> defaultProfile()`
 
 ### `public default java.lang.String description()`
 
 Returns `""` when no description was provided. Callers treat `isEmpty()` as absent.
+
+### `public default java.lang.String detailedDescription()`
 
 ### `public default java.util.Optional<io.casehub.eidos.api.VocabularyTerm> exactMatch(java.lang.Class<?> targetVocab)`
 
@@ -65,6 +76,8 @@ non-autonomy context.
 
 <p>Used by `BehavioralExpectations.escalationExpected` to determine
 whether escalation compliance should be monitored for an agent.
+
+### `public default java.util.List<java.lang.String> keywords()`
 
 ### `public abstract java.lang.String label()`
 

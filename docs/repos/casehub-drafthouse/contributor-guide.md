@@ -222,7 +222,7 @@ TypeScript webui built with Quinoa. casehub-pages workbench with Lit (LitElement
 
 **Entry point:** `src/index.ts` — workbench layout, WebSocket connection, topbar wiring, session discovery, keyboard shortcuts, cross-panel event routing, Electron IPC bridge.
 
-**Panels (from `@casehubio/mosaic-document-workbench`):**
+**Panels (from `@casehubio/agency-ui-document-workbench`):**
 
 | Panel | Element | Implementation |
 |-------|---------|---------------|
@@ -315,7 +315,7 @@ Nothing in the casehubio ecosystem — application tier only. DraftHouse is a le
 - **Structured output (#96)** — JSONL sidecar, evidence verification, verdict confirmations for design-review output.
 - **Document timeline (#98)** — `<document-timeline>` version navigation across review rounds. `DocumentTimeline`, `DocumentSnapshot`, `SnapshotSource` domain types.
 - **Replay adapter (#95)** — `WorkspaceParser`, `WorkspaceReplayAdapter` for loading completed design-review workspaces. `VERIFIED`/`DEFERRED` entry types.
-- **Lit migration (#104)** — All panels migrated to LitElement with mosaic-compatible naming.
+- **Lit migration (#104)** — All panels migrated to LitElement with blocks-ui-compatible naming.
 - **AgentProvider migration (#89)** — Moved from LangChain4j `ChatModel` to platform `AgentProvider` SPI. `PlatformDebateAgentProvider`.
 - **Pages-push SDK (#92)** — Adopted `casehub-pages-push` typed protocol for WebSocket communication.
 - **Quinoa workbench (#75)** — casehub-pages workbench via Quinoa. DebateEventBus migrated to pages-event CustomEvent.
@@ -375,7 +375,7 @@ The `install` step is required so `runtime` can resolve `api` from the local Mav
 | 110 | Live watcher: emit ROUND_SNAPSHOT entries and dispatch DEFERRED/evidence from tracker diffs |
 | 109 | Investigate reviewer awareness of chunk boundaries |
 | 108 | Explore context-aware chunking if basic chunking shows quality loss |
-| 106 | Promote terminal component to @casehubio/mosaic-terminal |
+| 106 | Promote terminal component to @casehubio/agency-ui-terminal |
 | 101 | Extract document panels as reusable @casehubio components |
 | 93 | Document workbench — unify design-review and DraftHouse into reusable platform |
 | 84 | Brainstorming UI on casehub-pages — foundation + feature |

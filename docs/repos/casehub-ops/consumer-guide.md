@@ -15,17 +15,76 @@ Each domain module implements the full desiredstate SPI quad -- `GoalCompiler`, 
 
 ---
 
+## Operational Scenarios — What Lifecycle-Aware Management Adds
+
+casehub-ops goal files declare both provisioning (`achieve:`) and cleanup (`rollback:`) in the same artifact. Two scenarios illustrate what this co-location provides in practice.
+
+### Credential Rotation
+
+An agent's credentials expire. The old registration must be revoked before new credentials are provisioned. With CaseHub, revocation can't drift from provisioning — both are declared in the same goal file:
+
+```yaml
+# deployment/goals/agent.yaml
+achieve:
+  - provision:
+      type: agent
+      spec:
+        name: ${agent.name}
+        role: ${agent.role}
+        capability: ${agent.capability}
+
+rollback:
+  - revoke-credentials:
+      agent: ${agent.name}
+  - deregister:
+      type: agent
+      name: ${agent.name}
+```
+
+With industry-standard IaC tools, resource destruction is typically implicit — the reverse of creation. Revoking credentials or calling a deregistration API during teardown requires separate scripts maintained independently from the provisioning configuration. These separate artifacts drift over time — provisioning evolves while cleanup lags behind. CaseHub eliminates this gap by co-locating both lifecycle phases in the same file.
+
+### Compliance Framework Switch
+
+An organisation switches compliance frameworks. Some compliance infrastructure must be decommissioned, but audit data must be retained — regulatory requirements prohibit deletion. CaseHub's rollback is intentionally asymmetric:
+
+```yaml
+# compliance/goals/audit-logging.yaml
+#@goal(audit-logging)
+#@requires(monitoring-agent)
+#@provides(compliance:audit-trail)
+#@condition(${framework.soc2})
+
+achieve:
+  - provision:
+      type: audit-logging
+      spec:
+        name: compliance-audit
+        retentionDays: ${audit.retentionDays}
+
+rollback:
+  - deactivate-pipeline:
+      name: compliance-audit
+```
+
+Rollback deactivates the pipeline but does not delete retained audit data — a regulatory requirement. Industry-standard IaC tools treat resource deletion as symmetric, destroying audit data during decommissioning. Operators must intervene manually to export data before teardown — a step that is undeclared, unaudited, and easily forgotten.
+
+For the full analysis of lifecycle-aware properties — co-located lifecycle, surgical invalidation, explicit side-effect cleanup, and audit trail — see the [platform evolution research doc](https://github.com/casehubio/parent/blob/main/docs/research/2026-06-12-platform-evolution-desiredstate-ras-deployment.md#8-lifecycle-aware-desired-state).
+
+---
+
 ## Module Structure
 
 | Module | Artifact | Purpose |
 |--------|----------|---------|
 | `api` | `casehub-ops-api` | Shared types: sealed `NodeSpec` hierarchies, SPIs (`EvidenceCollector`, `InfraBackend`, `ResourceProvisioner`, `ApprovalEvaluator`, `ApprovalAuthorizer`, `PlanStore`, `NodeDriftChecker`), goal records, and approval types used across all domain modules |
-| `deployment` | `casehub-ops-deployment` | CaseHub agent topology desired state: agents, channels, case types, trust policies, endpoints. Includes adaptive topology (RAS-driven recompilation) and per-node-type drift checkers |
+| `deployment` | `casehub-ops-deployment` | CaseHub agent topology desired state: agents, pools, channels, case types, trust policies, endpoints. Includes adaptive topology (RAS-driven recompilation) and per-node-type drift checkers |
 | `infra` | `casehub-ops-infra` | Infrastructure provisioning: Terraform/Ansible augmentation PoC with standalone backend. Three operating modes: standalone, Terraform, Ansible |
 | `compliance` | `casehub-ops-compliance` | Regulatory compliance posture: SOC2-TypeII, GDPR, EU-AI-Act Art.12, DORA, NIS2, ISO27001. Strategy-based evidence collection with tamper-evident ledger records |
 | `iot` | `casehub-ops-iot` | IoT device desired state: physical device installation (human-gated), device configuration via `DeviceProvider` (Home Assistant/OpenHAB). Capability normalization and command mapping |
 | `app` | `casehub-ops-app` | Ops console: Quarkus application for K8s microservice lifecycle management. Embeds casehub-engine and casehub-desiredstate runtime. REST API, JPA entities, Flyway migrations, fabric8 K8s integration |
-| `testing` | `casehub-ops-testing` | Shared test fixtures: dependency aggregator POM for `casehub-ops-api`, `casehub-desiredstate-testing`, `casehub-platform-testing`. No Java sources |
+| `container` | `casehub-ops-container` | Container provisioning: Podman REST API for app containers, databases, networks, volumes. `PodmanDeploymentTarget` for casehub_application deploy-via-Podman |
+| `claudony` | `casehub-ops-claudony` | Thin SPI provider for the claudony fleet: `ClaudonyDeploymentTarget` (implements `ApplicationDeploymentTarget`) and `ClaudonyPoolOperations` (implements `PoolOperations`). No standalone domain — pool management is handled by the deployment domain's `pool` node type |
+| `testing` | `casehub-ops-testing` | Shared test fixtures: `TargetEnvironment` enum, `EnvironmentAwareNodeProvisioner` (multi-env deployment abstraction), plus dependency aggregation for `casehub-ops-api`, `casehub-desiredstate-testing`, `casehub-platform-testing` |
 
 ---
 
@@ -35,18 +94,51 @@ The `api` module is a pure-Java library with no runtime dependencies. It defines
 
 ### Deployment Node Specs
 
-`DeploymentNodeSpec` -- sealed interface extending `NodeSpec`. Six permits:
+`DeploymentNodeSpec` -- sealed interface extending `NodeSpec`. Seven permits:
 
 | Class | Node type | Key fields |
 |-------|-----------|------------|
 | `AgentNodeSpec` | `agent` | `agentId`, `name`, `slot`, `provider`, `modelFamily`, `modelVersion`, `capabilities`, `disposition`, `providerConfigs`. `toDescriptor(tenancyId)` converts to `AgentDescriptor`. `withAgentId(newId)` for adaptive topology cloning |
-| `ChannelNodeSpec` | `channel` | channel configuration for qhorus |
+| `ChannelNodeSpec` | `channel` | `name`, `semantic`, `protocols`, `protocolPlaybooks`, `protocolPlaybookContents`, `protocolParticipants`, `policyOverrides`, connectors and rate limits. `withProtocolPlaybookContents(contents)` for compiler enrichment. See Channel Protocols below |
 | `CaseTypeNodeSpec` | `case_type` | `namespace`, `name`, `version`, `title`, `summary`, `definitionFile`, `definitionPayload` |
 | `TrustPolicyNodeSpec` | `trust_policy` | trust routing policy configuration |
 | `EndpointNodeSpec` | `endpoint` | REST/service endpoint configuration |
 | `DetectionNodeSpec` | `detection` | `situationId`, `eventTypes`, `correlationWindow`, `chainMode`, `triggerAction`. `toRegistration()` converts to `SituationRegistration` for RAS |
+| `PoolNodeSpec` | `pool` | `agentId`, `backend`, `minActive`, `maxActive`, `workingDir`, `workingDirPolicy`, `scaling` (`PoolScalingSpec`), `eviction`. `nodeId()` returns `agentId + "-pool"`. Depends on agent node |
 
 All implement `nodeId()` and `nodeType()`.
+
+### Channel Protocols
+
+Channels support protocol governance via two mechanisms:
+
+**Built-in protocols** — declare protocol names in `protocols` with configuration in `policyOverrides`:
+
+```yaml
+protocols: [NEGOTIATION]
+protocolParticipants: [coordinator, reviewer-1, reviewer-2]
+policyOverrides:
+  negotiation.acceptance: majority
+  negotiation.max-rounds: "3"
+```
+
+See Level 15 (`15-governed-interaction`) for a worked example.
+
+**Playbook-backed protocols** — declare a `protocolPlaybooks` map binding protocol names to colocated playbook files:
+
+```yaml
+protocols: [QUORUM_APPROVAL]
+protocolPlaybooks:
+  QUORUM_APPROVAL: approval-quorum
+protocolParticipants: [coordinator, reviewer-1, reviewer-2, reviewer-3]
+policyOverrides:
+  approval.quorum: "3"
+  approval.deadline: PT4H
+```
+
+The compiler resolves `approval-quorum` to `approval-quorum.playbook.yaml` in the same topology directory, validates it with `PlaybookCompiler`, and embeds the content into `protocolPlaybookContents`. Every key in `protocolPlaybooks` must exist in `protocols`.
+
+See Level 16 (`16-playbook-approval-gate`) for a worked example.
 
 ### Infrastructure Node Specs
 
@@ -297,6 +389,58 @@ Duplicate `deviceId` values are rejected.
 
 ---
 
+## Claudony Module -- Thin SPI Provider
+
+The claudony module provides two SPI implementations for the deployment domain:
+
+1. **`ClaudonyDeploymentTarget`** — `ApplicationDeploymentTarget` implementation. Used when a `casehub_application` node specifies `deploymentTarget: claudony`.
+2. **`ClaudonyPoolOperations`** — `PoolOperations` implementation. Used when a `pool` node specifies `backend: claudony`. Manages pools via read-modify-write on the parent app's pool list in the fleet API.
+
+Pool management uses the deployment domain's `pool` node type (not claudony-specific types). Declare pools in topology YAML:
+
+```yaml
+nodes:
+  my-app:
+    type: casehub_application
+    spec:
+      applicationId: my-app
+      image: casehubio/casehub-runtime:latest
+      deploymentTarget: claudony
+
+  my-pool:
+    type: pool
+    dependsOn: [my-app]
+    spec:
+      applicationId: my-app
+      agentId: agent-1
+      backend: claudony
+      minActive: 1
+      maxActive: 3
+```
+
+Pool nodes require explicit `dependsOn` in YAML topologies. The `DeploymentGoalCompiler` adds auto-dependencies when using the goal compiler path.
+
+---
+
+## Runtime Module -- Universal Image
+
+### Purpose
+
+Universal CaseHub runtime image with the ops service layer (engine, desiredstate, work, platform) as a Quarkus application. Designed for topology tests and Podman-based deployments where a single image serves all CaseHub personalities. Runtime behavior is controlled by the `config` map in `CaseHubApplicationSpec` -- modules are inert without declared goals.
+
+### Dependencies
+
+All compile-scope dependencies from `casehub-ops-service` plus `casehub-engine-rest` and `quarkus-smallrye-graphql`.
+
+### Building the Image
+
+```bash
+mvn --batch-mode package -pl runtime -am -DskipTests
+docker build -t casehubio/casehub-runtime:latest -f runtime/src/main/docker/Dockerfile.jvm runtime/
+```
+
+---
+
 ## App Module -- Ops Console
 
 ### Purpose
@@ -312,7 +456,7 @@ Quarkus application for K8s microservice lifecycle management. Embeds `casehub-e
 | `ClusterResource` | `/api/clusters` | CRUD for K8s cluster references |
 | `ScalingResource` | `/api/applications/{appId}/services/{serviceId}/scale` | POST -- manual or RAS-driven scaling with cooldown enforcement |
 | `ApprovalResource` | `/api/approvals` | GET (list/get), POST approve/reject with role-based authorization |
-| `ReconciliationResource` | Reconciliation status | Status queries |
+| `OpsReconciliationApi` | `/api/ops/reconciliation` | Status, trigger, `@PlatformStream` events |
 | `SecurityResource` | Security endpoints | Security operations |
 | `CaseResource` | Case management | Case operations |
 | `ServiceOperationResource` | Service operations | Service-level operations |

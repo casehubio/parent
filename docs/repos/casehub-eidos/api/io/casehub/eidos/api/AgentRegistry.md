@@ -6,6 +6,13 @@
 
 ## Methods
 
+### `public default void deregister(java.lang.String agentId, java.lang.String tenancyId)`
+
+#### Parameters
+
+- `agentId` (`java.lang.String`)
+- `tenancyId` (`java.lang.String`)
+
 ### `public abstract java.util.List<io.casehub.eidos.api.AgentMatch> find(io.casehub.eidos.api.AgentQuery query)`
 
 Finds agents matching the query criteria.
@@ -35,3 +42,12 @@ Finds agents matching the query criteria.
 #### Parameters
 
 - `descriptor` (`io.casehub.eidos.api.AgentDescriptor`)
+
+### `public default void updateGoalLifecycleState(java.lang.String agentId, java.lang.String tenancyId, java.lang.String goalName, io.casehub.eidos.api.GoalLifecycleState newState)`
+
+#### Parameters
+
+- `agentId` (`java.lang.String`)
+- `tenancyId` (`java.lang.String`)
+- `goalName` (`java.lang.String`)
+- `newState` (`io.casehub.eidos.api.GoalLifecycleState`)

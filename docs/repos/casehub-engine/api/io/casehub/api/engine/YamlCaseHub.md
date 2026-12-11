@@ -19,6 +19,8 @@ directory). After merging, `.augment(CaseDefinition)` runs for programmatic modi
 
 ## Fields
 
+### `agentProviderInstance` (`jakarta.enterprise.inject.Instance<io.casehub.platform.agent.AgentProvider>`)
+
 ### `definition` (`io.casehub.api.model.CaseDefinition`)
 
 ### `expressionEngineRegistry` (`io.casehub.api.engine.ExpressionEngineRegistry`)
@@ -60,7 +62,7 @@ fields are available. The default implementation is a no-op.
 
 - `definition` (`io.casehub.api.model.CaseDefinition`) — the loaded definition to augment
 
-### `static java.lang.String deriveConventionPath(java.lang.String basePath)`
+### `public static java.lang.String deriveConventionPath(java.lang.String basePath)`
 
 #### Parameters
 

@@ -21,12 +21,13 @@ casehub-clinical/
       entity/          — Panache Active Record entities (10 entities)
       ledger/          — LedgerEntry subclasses (16 subclasses, io.casehub.clinical.ledger package)
       memory/          — structured memory: domains, context records, ClinicalMemoryService
+      playbook/        — ClinicalPlaybookActions: Pages @PlaybookAction handlers
       resource/        — REST resources (9 resources)
       routing/         — ClinicalActionRiskClassifier, ClinicalRoutingFeatureExtractor, ClinicalTrustRoutingPolicyProvider
       service/         — core services, listeners, ledger writers, SPI defaults (50+ classes)
     src/main/resources/clinical/   — 7 YAML case definitions
     src/main/resources/db/migration/   — Flyway migrations (default/ and qhorus/)
-    src/main/webui/    — Lit-based TypeScript frontend (Quinoa/esbuild, casehub-pages + mosaic)
+    src/main/webui/    — Lit-based TypeScript frontend (Quinoa/esbuild, casehub-pages + blocks-ui)
 ```
 
 **Active Record exception:** clinical has no downstream JPA consumers. Panache entities live in `runtime/` only; `api/` holds enums, constants, CDI events, and SPI interfaces only.

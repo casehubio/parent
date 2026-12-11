@@ -8,6 +8,8 @@
 
 ### `agent` (`io.casehub.eidos.api.AgentDescriptor`)
 
+### `diversityBonus` (`double`)
+
 ### `reason` (`java.lang.String`)
 
 ### `resolvedCapability` (`io.casehub.eidos.api.ResolvedCapability`)
@@ -17,6 +19,8 @@
 ## Record Components
 
 ### `agent` (`io.casehub.eidos.api.AgentDescriptor`)
+
+### `diversityBonus` (`double`)
 
 ### `reason` (`java.lang.String`)
 
@@ -28,18 +32,21 @@ the capability resolution result, or null when no capability was queried
 
 ## Constructors
 
-### `public Selected(io.casehub.eidos.api.AgentDescriptor agent, io.casehub.eidos.api.ResolvedCapability resolvedCapability, double trustScore, java.lang.String reason)`
+### `public Selected(io.casehub.eidos.api.AgentDescriptor agent, io.casehub.eidos.api.ResolvedCapability resolvedCapability, double trustScore, double diversityBonus, java.lang.String reason)`
 
 #### Parameters
 
 - `agent` (`io.casehub.eidos.api.AgentDescriptor`)
 - `resolvedCapability` (`io.casehub.eidos.api.ResolvedCapability`)
 - `trustScore` (`double`)
+- `diversityBonus` (`double`)
 - `reason` (`java.lang.String`)
 
 ## Methods
 
 ### `public io.casehub.eidos.api.AgentDescriptor agent()`
+
+### `public double diversityBonus()`
 
 ### `public final boolean equals(java.lang.Object o)`
 

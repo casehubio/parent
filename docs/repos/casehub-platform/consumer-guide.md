@@ -38,6 +38,9 @@ Each displaces its `@DefaultBean` mock automatically -- no exclusion config need
 | `casehub-platform-persistence-jpa` | JPA-backed scoped preference overrides (`JpaPreferenceProvider`, `JpaPreferenceStore`) |
 | `casehub-platform-persistence-mongodb` | MongoDB preference backend (beats JPA when co-deployed via CDI priority) |
 | `casehub-platform-credentials-quarkus` | Bridge `CredentialResolver` to Quarkus `CredentialsProvider` (Vault/AWS/GCP) |
+| `casehub-platform-authn` | Pluggable authentication — WebAuthn, social login, session management (Quarkus) |
+| `casehub-platform-authn-spring` | Same, for Spring Boot |
+| `casehub-platform-security-spring` | Spring Security `CurrentPrincipal` without OIDC (replaces mock) |
 
 ### Notification system (add what you need)
 
@@ -56,7 +59,7 @@ Each displaces its `@DefaultBean` mock automatically -- no exclusion config need
 | `casehub-platform-delivery-tracking-inmem` | In-memory `DeliveryAttemptStore` |
 | `casehub-platform-delivery-tracking-jpa` | JPA `DeliveryAttemptStore` -- `SKIP LOCKED` claims, retention purge |
 | `casehub-platform-digest-inmem` | In-memory `DigestBuffer` |
-| `casehub-platform-digest-jpa` | JPA `DigestBuffer` -- drain via SELECT+DELETE in transaction |
+| `casehub-platform-digest-jpa` | JPA `DigestBuffer` -- locked drain and transactional handoff to delivery tracking |
 
 ### YAML declaration primitives
 
@@ -75,6 +78,7 @@ Each displaces its `@DefaultBean` mock automatically -- no exclusion config need
 | `casehub-platform-datasource-jpa` | JPA DataSource registry (production) -- startup reconciliation |
 | `casehub-platform-endpoints-memory` | In-memory endpoint registry |
 | `casehub-platform-endpoints-config` | YAML-backed endpoint populator -- `${VAR}` interpolation, multi-file |
+| `casehub-platform-streams-core` | Shared CloudEvent construction -- `StreamCloudEventFactory` |
 | `casehub-platform-streams-kafka` | Kafka event stream connector -- static `@Incoming`, CloudEvent builder |
 | `casehub-platform-streams-amqp` | AMQP event stream connector -- single address per channel |
 | `casehub-platform-streams-webhook` | Webhook event stream connector -- structured CloudEvents HTTP binding |
@@ -95,8 +99,53 @@ Callers inject `AgentProvider` — the `RoutingAgentProvider` resolves the `mode
 | `casehub-platform-agent-codex` | AgentBackend "codex" -- Codex CLI via `AgentRuntime` |
 | `casehub-platform-agent-gemini` | AgentBackend "gemini" -- native Google GenAI SDK with explicit caching |
 | `casehub-platform-agent-gemini-cli` | AgentBackend "gemini-cli" -- Gemini CLI via `AgentRuntime` |
-| `casehub-platform-agent-langchain4j` | AgentBackend "langchain4j" -- bidirectional LangChain4j interop |
 | `casehub-platform-agent-gate` | CDI `@Decorator` rate limiter -- wraps `RoutingAgentProvider` transparently |
+
+#### ChatModel (LangChain4j)
+
+Platform provides a LangChain4j `ChatModel` bean via `RoutingChatModel` — model-registry-backed routing that resolves `modelName` to the correct vendor backend. Inject `ChatModel` (from `dev.langchain4j.model.chat`) to get routed chat completions with tool-use support.
+
+Two native backends ship today: `OpenAiNativeChatModel` (OpenAI Java SDK) and `AnthropicNativeChatModel` (Anthropic Java SDK with prompt caching). Each backend module produces a `ChatModelBackend` bean; the router collects them automatically.
+
+Config: vendor API keys via `casehub.platform.agent.openai.api-key` and `casehub.platform.agent.anthropic.api-key`. Default backend: `casehub.platform.agent.default-backend` (default: "claude").
+
+#### Securing remote manifest sources
+
+The `sources:` section in `agent-config.yaml` supports authentication headers and content integrity verification for remote model catalogs. All fields are optional — existing manifests without `auth:` or `integrity:` blocks continue to work unchanged.
+
+**Authentication** — typed `auth:` block with `bearer`, `header`, or `basic` types:
+
+```yaml
+sources:
+  - uri: https://corp.example/approved-models.yaml
+    priority: 40
+    auth:
+      type: bearer
+      credential: ref:vault/catalog-token
+
+  - uri: https://partner.example/models.yaml
+    priority: 45
+    auth:
+      type: header
+      credential: env:PARTNER_API_KEY
+      header-name: X-Api-Key
+```
+
+**Content integrity** — SHA-256 digest with optional DID-based signature:
+
+```yaml
+sources:
+  - uri: https://registry.example/models.yaml
+    priority: 50
+    integrity:
+      digest: sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
+      signature: dGVzdHNpZ25hdHVyZQ          # optional, base64url-encoded
+      signer: did:web:registry.example        # required when signature is present
+```
+
+**HTTPS enforcement** — HTTP is auto-allowed for loopback/private addresses. Public HTTP is rejected by default. Override for local dev: `casehub.agent.manifest.allow-insecure=true`.
+
+**Fail-closed posture** — declared auth without a credential resolver, digest mismatch, or signature verification failure all reject the source (ERROR log). Missing fields mean no check — only declared intent is enforced.
 
 ### Simulation
 
@@ -355,6 +404,154 @@ PrincipalId parsed = PrincipalId.parse("agent:claude");
 
 **Migration from raw strings:** Existing SPIs use `String actorId`, `String userId`, `String ownerId` — these are all `PrincipalId` semantically. New code should use the typed identity types. Existing SPI signatures will migrate in future issues.
 
+### Authentication
+
+Pluggable identity authentication — WebAuthn/passkeys, social login (Google/GitHub/Apple), and session management.
+
+| Artifact | What it provides |
+|----------|------------------|
+| `casehub-platform-authn-core` | `AuthenticationRouterCore` (method dispatch), `JwtIssuerCore` (JWT issuance), `SessionManagerCore` (session + refresh token lifecycle) |
+| `casehub-platform-authn-inmem` | In-memory stores for all authn SPIs (test/ephemeral) |
+| `casehub-platform-authn-webauthn-core` | WebAuthn/passkey provider — CBOR/COSE parsing, registration + authentication flows |
+| `casehub-platform-authn-social-core` | OAuth2/OIDC providers — Google, GitHub, Apple. `OAuthTokenManagerCore` for token refresh |
+| `casehub-platform-authn` | Quarkus CDI wiring — `@ConfigMapping(prefix = "casehub.authn")` |
+| `casehub-platform-authn-spring` | Spring Boot auto-configuration — `@ConfigurationProperties(prefix = "casehub.authn")` |
+| `casehub-platform-session-jpa` | JPA SessionStore + RefreshTokenStore (production) |
+| `casehub-platform-authn-webauthn-jpa` | JPA WebAuthnCredentialStore (production) |
+| `casehub-platform-authn-social-jpa` | JPA IdentityBindingStore + OAuthTokenStore (production) |
+| `casehub-platform-security-spring` | Spring Security CurrentPrincipal without OIDC dependency |
+
+**SPIs** (in `platform-api`):
+
+| SPI | Purpose |
+|-----|---------|
+| `AuthenticationRouter` | Dispatches `initiate()`/`verify()` to method-specific `AuthenticationProvider` |
+| `AuthenticationProvider` | Per-method authentication — `method()`, `initiate()`, `verify()` |
+| `SessionStore` | Session persistence — `store()`/`findById()`/`delete()` |
+| `RefreshTokenStore` | Refresh token persistence — family-based revocation |
+| `ChallengeStore` | Ephemeral challenge nonces |
+| `IdentityBindingStore` | External identity ↔ casehub actor mapping |
+| `OAuthTokenStore` | OAuth access/refresh token persistence |
+| `WebAuthnCredentialStore` | WebAuthn credential persistence — COSE public keys, sign counts |
+| `JwtSigningKeyResolver` | Per-tenant JWT signing key resolution |
+| `UserResolver` | SCIM user lookup for identity binding |
+| `ServiceConnectionProvider` | Per-actor view of connected external services (Google, GitHub, ...) — connection status, access tokens with transparent refresh, missing scopes. `NoOpServiceConnectionProvider` `@DefaultBean` reports every provider `DISCONNECTED` |
+| `ScopeRegistry` | Registry of OAuth scopes each provider must grant, aggregated from consumers (populated from `@RequiresScopes`) |
+| `IncrementalConsentHandler` | Builds a `ConsentRequest` (authorization URL + state) asking an actor to grant additional scopes |
+| `AuthenticationEventListener` | Callback for authentication events — `onAuthenticationSuccess()`, `onAuthenticationFailure()`, `onSocialLoginCompleted()`, `onOAuthTokenRefreshFailed()`. No-op default; implement to audit or react |
+
+**Configuration** (Quarkus and Spring):
+
+```yaml
+casehub:
+  authn:
+    access-token-ttl-seconds: 900
+    refresh-token-ttl-seconds: 2592000
+    merge-service-scopes: true   # request registered service scopes during social login
+    webauthn:
+      rp-id: example.com
+      rp-name: Example App
+      allowed-origins: ["https://example.com"]
+    social:
+      google:
+        client-id: ${GOOGLE_CLIENT_ID}
+        client-secret: ${GOOGLE_CLIENT_SECRET}
+        redirect-uri: https://example.com/auth/google/callback
+      github:
+        client-id: ${GITHUB_CLIENT_ID}
+        client-secret: ${GITHUB_CLIENT_SECRET}
+        redirect-uri: https://example.com/auth/github/callback
+```
+
+#### Service Connections
+
+A social login stores the provider's OAuth token in `OAuthTokenStore`. `ServiceConnectionProvider` lets application code reuse that token to call the provider's APIs (Gmail, GitHub, Calendar, ...) on the actor's behalf. It needs `casehub-platform-authn-social-core` plus an `OAuthTokenStore` backend (`casehub-platform-authn-social-jpa` in production). Without them, the `@DefaultBean` no-op is active.
+
+**1. Declare the scopes you need.** Annotate the bean that calls the provider API. At startup, `ScopeRegistry` collects every `@RequiresScopes` (Quarkus via `BeanManager`, Spring via the application context):
+
+```java
+@ApplicationScoped
+@RequiresScopes(provider = "google", scopes = {"https://www.googleapis.com/auth/gmail.readonly"})
+public class GmailInboxReader { ... }
+```
+
+You can also register scopes programmatically with `scopeRegistry.register(provider, scopes, consumerClass)`. While `casehub.authn.merge-service-scopes` is `true` (the default), `ScopeMergingLoginCustomizer` adds every registered scope for the provider to the social login request. Users then grant service access when they sign in, with no second consent prompt.
+
+**2. Check connection status.**
+
+```java
+ServiceConnection conn = connections.getConnection(actorId, "google", tenancyId);
+switch (conn.status()) {
+    case CONNECTED    -> { /* token present, all registered scopes granted */ }
+    case PARTIAL      -> { /* token present, conn.missingScopes() not yet granted */ }
+    case DISCONNECTED -> { /* no token stored for this provider */ }
+}
+List<ServiceConnection> all = connections.listConnections(actorId, tenancyId);
+```
+
+`listConnections()` returns every provider the actor holds a token for, plus every provider with registered scopes. A provider the app needs but the actor never connected therefore shows up as `DISCONNECTED`.
+
+**3. Get an access token.**
+
+```java
+ServiceAccessToken token = connections.getAccessToken(actorId, "google", tenancyId);
+httpRequest.header("Authorization", "Bearer " + token.accessToken());
+```
+
+An expired token is refreshed transparently via `OAuthTokenManagerCore` when a refresh token is stored. When there is no usable token (never connected, or the refresh failed), the call throws `ServiceConnectionException`, which carries `requiredScopes()`, `grantedScopes()` and `missingScopes()`. A failed refresh also fires `AuthenticationEventListener.onOAuthTokenRefreshFailed()`. `disconnect()` revokes the stored token.
+
+**4. Fall back to incremental consent.** When `missingScopes()` is non-empty, ask the actor for just those scopes:
+
+```java
+Set<String> missing = connections.missingScopes(actorId, "google", tenancyId);
+if (!missing.isEmpty()) {
+    ConsentRequest consent = consentHandler.requestAdditionalScopes(actorId, "google", tenancyId, missing);
+    return redirectTo(consent.authorizationUrl()); // complete via the normal OAuth callback, state = consent.state()
+}
+```
+
+`requestAdditionalScopes()` rejects an empty scope set with `IllegalArgumentException`. It throws `ProviderUnavailableException` when no OAuth provider is configured for that provider key.
+
+**Security note:** an access token from `ServiceConnectionProvider` acts with the user's full delegated authority on the external service. Never pass it to an LLM context or an agent tool without the confirmation gate described under [Operation Confirmation](#operation-confirmation-confirmation).
+
+### User Registration
+
+Self-signup and user provisioning for deployments without an external SCIM directory. Three registration paths: social login (Google/GitHub/Apple), email/password, and admin-initiated invitations. Configurable per-tenant policy: `OPEN` (auto-approve), `APPROVAL_REQUIRED` (admin gate), `INVITATION_ONLY` (no self-signup).
+
+| Artifact | What it provides |
+|----------|------------------|
+| `casehub-platform-registration-api` | SPIs — UserStore, RegistrationService, UserProvisioner, PasswordHasher, InvitationStore, EmailVerificationStore, RegistrationPolicy |
+| `casehub-platform-registration-core` | Ceremony logic — RegistrationServiceCore, UserStoreProvisioner, PasswordAuthenticationProviderCore (Argon2id) |
+| `casehub-platform-registration` | Quarkus CDI wiring + REST endpoints (graphql-generator APT) |
+| `casehub-platform-registration-spring` | Spring Boot auto-configuration |
+| `casehub-platform-user-inmem-core` | In-memory stores (test/ephemeral) |
+| `casehub-platform-user-inmem` | Quarkus CDI wiring for in-memory stores |
+| `casehub-platform-user-jpa-common` | JPA entities + Flyway V9000-V9003 |
+| `casehub-platform-user-jpa` | Quarkus JPA store implementations |
+| `casehub-platform-user-spring-jpa` | Spring Data JPA stores |
+
+**Registration policy** — set via tenant preference `casehub.registration.mode`:
+
+| Mode | Behaviour |
+|------|-----------|
+| `OPEN` | Self-signup allowed. Email verified → ACTIVE immediately |
+| `APPROVAL_REQUIRED` | Self-signup allowed. Email verified → PENDING_APPROVAL. Admin approves via `/register/approve/{userId}` |
+| `INVITATION_ONLY` | No self-signup. Admin creates invitations via `/register/invitations`. Invitees register with the token |
+
+**Social login integration** — when a user logs in via Google/GitHub/Apple and no existing identity is found, `UserProvisioner.provisionFromSocialLogin()` creates a `UserRecord` if the tenant policy allows it. `UserResolver` stays read-only (CQS-compliant). Account-takeover mitigation: the provisioner never auto-links a social login to an existing account.
+
+**Password policy** — enforced on registration and password reset. Default rules: minimum 8 characters, maximum 128, at least 2 character classes (lowercase, uppercase, digit, special). Optional HaveIBeenPwned breach detection (disabled by default; provide a `BreachDetector` bean to enable — `HaveIBeenPwnedBreachDetector` uses k-anonymity API with 3-second timeout, fail-open on error). Custom policies: implement `PasswordPolicy` and register as a CDI bean / Spring `@Bean`.
+
+**Password reset** — `RegistrationService.requestPasswordReset(email, tenancyId)` sends a reset token via email (1-hour TTL). `resetPassword(token, newPassword, tenancyId)` validates the token, enforces password policy, and updates the credential. Silent on unknown emails (no user enumeration). Single-use tokens.
+
+**Events** — all implement `SubscribableEvent` for the notification pipeline:
+- `io.casehub.registration.user.registered` — user created, may be pending verification
+- `io.casehub.registration.user.activated` — user fully active
+- `io.casehub.registration.approved` / `rejected` — admin decision on pending approval
+- `io.casehub.registration.invitation.created` — new invitation issued
+- `io.casehub.registration.password.reset.requested` — password reset email sent
+- `io.casehub.registration.password.reset.completed` — password successfully changed
+
 ### Path
 
 Hierarchical, scope-labelling type for case types, preference scopes, label paths. Not a filesystem path -- strict validation, no empty segments, no leading/trailing slashes.
@@ -565,7 +762,7 @@ The `CaseMemoryStore` SPI and related types (`MemoryDomain`, `MemoryPermissions`
 - `invoke(AgentSessionConfig)` -- single-shot, returns cold `Multi<AgentEvent>`. The `AgentSessionConfig` carries `systemPrompt`, `userPrompt`, `mcpServers`, `timeout`, `correlationId`, and nullable `model` (provider key).
 - `openSession(AgentSessionInit)` -- multi-turn `AgentSession` (IDLE/ACTIVE/CLOSED state machine). `AgentSessionInit` carries `systemPrompt`, `mcpServers`, `timeout`, `correlationId`, and nullable `model`.
 
-`AgentBackend` has the same two methods plus `key()` — a string identifying the provider ("claude", "openai", "codex", "gemini", "gemini-cli", "langchain4j"). When `model` is null, the configurable default backend is used. When `model` matches no backend key and no `ModelRegistry` entry, resolution fails fast with `IllegalArgumentException`.
+`AgentBackend` has the same two methods plus `key()` — a string identifying the provider ("claude", "openai", "codex", "gemini", "gemini-cli"). When `model` is null, the configurable default backend is used. When `model` matches no backend key and no `ModelRegistry` entry, resolution fails fast with `IllegalArgumentException`.
 
 `AgentRuntime` abstracts subprocess lifecycle for CLI-based providers. `SubprocessRuntime` wraps `ProcessBuilder`; future runtimes (Kubernetes, container) would slot in without touching provider code. Only CLI providers (`agent-codex`, `agent-gemini-cli`) inject `AgentRuntime`.
 
@@ -583,6 +780,51 @@ The `CaseMemoryStore` SPI and related types (`MemoryDomain`, `MemoryPermissions`
 - **Resource subscriptions:** `McpResourceRegistry` SPI for registering subscribable MCP resources. `McpResourceRegistryBridge` tracks subscriptions and fires notifications on resource changes.
 - **Dynamic tool schema:** The operation catalog is injected into the `casehub_action` tool definition at runtime, providing contextual tool descriptions.
 - `@McpDomain` interfaces discovered directly with `@PlatformQuery`/`@PlatformMutation` annotations. The `graphql-generator` APT generates both `@GraphQLApi` resolvers and `@Path` JAX-RS REST resources from these interfaces. Discovery sources: Jandex indexes from dependency JARs + RoundEnvironment (consumer SPIs in the current compilation unit are found automatically). Use `@RestMethod(HttpMethod.DELETE)` for non-POST mutations, `@PathParam` for path segments. Processor options: `-AdomainFilter` to scope generation per module, `-AgenerateGraphQL=false` to suppress GraphQL output, `-AgenerateRest=false` to suppress REST output. NOTE-level diagnostic logging reports received options, discovered domains (with source: JANDEX or ROUND_ENV), and filter decisions; WARNING emitted when domainFilter matches zero domains.
+
+### YAML Agent Interaction Steps
+
+YAML playbooks can express agent sessions, pools, and scheduling via 4 step types:
+
+| Step | Purpose |
+|------|---------|
+| `agent-session-open` | Open a named session with system prompt, model, and optional pool |
+| `agent-query` | Send a user prompt to a named session (supports `priority: true`) |
+| `agent-session-clear` | Clear conversation context without closing the session |
+| `agent-session-close` | Close and release the session |
+
+**Minimal multi-turn session:**
+
+```yaml
+steps:
+  - agent-session-open:
+      session: analyst
+      system: "You are a financial analyst."
+  - agent-query:
+      session: analyst
+      user: "What's the risk profile of 60/30/10 equities/bonds/cash?"
+      output: risk_assessment
+  - agent-session-close:
+      session: analyst
+```
+
+**Pool configuration** can be declared inline in the playbook or in `agent-config.yaml`:
+
+```yaml
+pools:
+  voice:
+    agent-id: voice-agent
+    backend: claude
+    max-active: 10
+    salience: 2
+    clearing:
+      policy: every-call
+```
+
+Pool fields: `salience` (int, default 0 — higher monopolizes capacity while active), `clearing` (object: `policy` one of `every-call`/`turn-count`/`size-aware`/`explicit`, optional `threshold`/`turns`), `max-prompt-tokens` (int, default 0 = unlimited).
+
+**Salience scheduling:** When multiple pools share backend capacity, higher-salience pools get priority. Every pool is guaranteed a minimum allocation to prevent starvation. When the high-salience pool is idle, capacity flows to lower pools.
+
+See `examples/agent-interaction-patterns/` for 8 layered examples progressing from direct invoke through multi-channel salience scheduling.
 
 ---
 
@@ -629,9 +871,6 @@ The `CaseMemoryStore` SPI and related types (`MemoryDomain`, `MemoryPermissions`
 | `casehub.platform.agent.gemini-cli.binary-path` | Path to Gemini CLI binary | gemini |
 | `casehub.platform.agent.gemini-cli.default-timeout` | Default wall-clock timeout | PT5M |
 | `casehub.platform.agent.gemini-cli.max-concurrent-sessions` | Concurrent Gemini CLI session limit | 4 |
-| `casehub.platform.agent.langchain4j.closeTimeout` | Session close timeout | PT30S |
-| `casehub.platform.agent.langchain4j.sessionMemoryWindowSize` | Conversation memory window | 20 |
-| `casehub.platform.agent.langchain4j.max-concurrent-sessions` | Concurrent LangChain4j session limit | 10 |
 
 ### Expression
 
@@ -641,6 +880,19 @@ The `CaseMemoryStore` SPI and related types (`MemoryDomain`, `MemoryPermissions`
 | `%prod.quarkus.kubernetes-config.enabled` | Enable Kubernetes ConfigMap/Secret integration | false |
 | `%prod.quarkus.kubernetes-config.config-maps` | Kubernetes ConfigMaps to read | -- |
 | `%prod.quarkus.kubernetes-config.secrets` | Kubernetes Secrets to read | -- |
+
+#### Spring Boot Kubernetes Configuration
+
+For Spring Boot deployments, add `spring-cloud-kubernetes-fabric8-config` to your application's classpath to enable Kubernetes ConfigMap and Secret reading:
+
+| Property | Purpose | Default |
+|----------|---------|---------|
+| `spring.cloud.kubernetes.config.enabled` | Enable Kubernetes ConfigMap integration | false |
+| `spring.cloud.kubernetes.config.sources[0].name` | Kubernetes ConfigMap name to read | -- |
+| `spring.cloud.kubernetes.secrets.enabled` | Enable Kubernetes Secret integration | false |
+| `spring.cloud.kubernetes.secrets.sources[0].name` | Kubernetes Secret name to read | -- |
+
+ConfigMap and Secret format is identical to the Quarkus examples above. The `ConfigManager` and `SecretManager` SPIs read from Spring's `Environment` — any property source that feeds into `Environment` (including `spring-cloud-kubernetes`) is automatically available.
 
 ### Simulation
 
@@ -736,6 +988,484 @@ Built-in subscribable events: `CapacityPressureEvent` (`capacity.pressure`), `Ce
 | `POST` | `/acl/parents` | `@RolesAllowed("admin")` | Register parent-child relationship |
 | `GET` | `/acl/check` | self or admin | Check access (returns `{allowed: true/false}`) |
 | `GET` | `/acl/accessible` | self or admin | Paginated accessible resources (cursor-based) |
+
+### Operation Confirmation (`confirmation/`)
+
+Human-in-the-loop verification gate for sensitive operations. An AI agent with
+`ServiceConnectionProvider` access can initiate payments, delete data, or change
+accounts — this SPI ensures a human confirms before the operation proceeds.
+
+**Annotate SPI methods:**
+
+```java
+public interface PaymentInitiation {
+
+    @RequiresConfirmation(summary = "Payment of ${amount} ${currency} to ${destination}")
+    Payment initiate(String amount, String currency, String destination);
+
+    PaymentStatus status(String paymentId);  // no confirmation needed
+}
+```
+
+The `summary` template uses `${paramName}` for simple parameters and
+`${param.field}` for record/POJO accessors (tries `field()` first, then
+`getField()`).
+
+**Implement the provider:**
+
+```java
+@ApplicationScoped
+public class SmsConfirmationProvider implements OperationConfirmationProvider {
+    @Override
+    public ConfirmationResult confirm(String actorId, String tenancyId,
+                                       OperationDescriptor operation) {
+        // 1. Send confirmation message via your channel (SMS, push, etc.)
+        // 2. Block (virtual thread) until human responds or timeout
+        // 3. Return CONFIRMED, DENIED, or EXPIRED
+    }
+}
+```
+
+The method blocks on a virtual thread — this is the intended contract.
+
+**Default behaviour:** If no `OperationConfirmationProvider` is installed, all
+`@RequiresConfirmation` calls throw `ConfirmationRequiredException` (fail-closed).
+
+**Testing:**
+
+```java
+// Auto-confirms everything
+var provider = new TestOperationConfirmationProvider();
+
+// Records all requests for assertion
+var recording = new RecordingOperationConfirmationProvider(ConfirmationResult.CONFIRMED);
+recording.recordings(); // List<RecordedConfirmation>
+```
+
+**YAML step plugins:** Annotate `@Execute` methods with `@RequiresConfirmation`
+to enforce confirmation in playbook-driven execution. The plugin processor emits
+`requiresConfirmation` in the generated schema.
+
+**Channel security recommendations:**
+- Prefer SMS, push notifications, or authenticator apps over email
+- Email is the weakest channel — agents may have Gmail access via
+  `ServiceConnectionProvider` and could read confirmation emails
+- The SPI implementor decides which channel to use; platform does not enforce
+
+---
+
+## Spring Boot
+
+casehub-platform ships dual-framework support. Every Quarkus CDI module has a Spring Boot auto-configuration counterpart. The same core POJOs, SPIs, and `platform-api` types work in both frameworks — only the wiring layer differs.
+
+### Quick Start
+
+Three starters are available — add only what your app needs:
+
+```xml
+<!-- Core — persistence, MCP, callbacks, identity, mock fallbacks -->
+<dependency>
+    <groupId>io.casehub</groupId>
+    <artifactId>casehub-spring-boot-starter</artifactId>
+    <version>${casehub.version}</version>
+</dependency>
+
+<!-- Agent — add if your app invokes LLMs (Claude, OpenAI, Gemini, etc.) -->
+<dependency>
+    <groupId>io.casehub</groupId>
+    <artifactId>casehub-spring-boot-starter-agent</artifactId>
+    <version>${casehub.version}</version>
+</dependency>
+
+<!-- Streams — add if your app consumes external events (Kafka, AMQP, Camel, Poll) -->
+<dependency>
+    <groupId>io.casehub</groupId>
+    <artifactId>casehub-spring-boot-starter-streams</artifactId>
+    <version>${casehub.version}</version>
+</dependency>
+```
+
+The agent and streams starters each pull in the core starter transitively. Most apps need only the core starter; add agent or streams when those capabilities are required.
+
+For selective dependencies below the starter level, add individual modules instead (see table below).
+
+### Application setup
+
+```java
+@SpringBootApplication
+@EntityScan("io.casehub.platform")
+public class MyApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(MyApplication.class, args);
+    }
+}
+```
+
+`@EntityScan("io.casehub.platform")` is required for Hibernate to find JPA entities from platform modules.
+
+### Minimal `application.properties`
+
+```properties
+# DataSource — PostgreSQL for production
+spring.datasource.url=jdbc:postgresql://localhost:5432/mydb
+spring.datasource.username=myuser
+spring.datasource.password=mypass
+
+# Flyway — add locations for each JPA module you use
+spring.flyway.locations=classpath:db/migration,classpath:db/platform/migration,classpath:db/acl/migration,classpath:db/notification/migration
+
+# Jackson 2 bridge — required until Quarkus 4 aligns on Jackson 3
+# (spring-boot-jackson2 is included in the starter)
+```
+
+### Spring modules
+
+| Spring Module | Quarkus Counterpart | What it provides |
+|---------------|-------------------|------------------|
+| `casehub-platform-spring` | `casehub-platform` | Mock fallback beans (`CurrentPrincipal`, `PreferenceProvider`) via `@ConditionalOnMissingBean` |
+| `casehub-platform-persistence-spring-jpa` | `casehub-platform-persistence-jpa` | Spring Data JPA `PreferenceStore` + `PreferenceProvider` |
+| `casehub-platform-acl-spring-jpa` | `casehub-platform-acl-jpa` | Spring Data JPA `AccessControlProvider` with deny entries and audit |
+| `casehub-platform-notifications-spring-jpa` | `casehub-platform-notifications-jpa` | Spring Data JPA `NotificationStore` with retention scheduler |
+| `casehub-platform-notification-settings-spring-jpa` | `casehub-platform-notification-settings-jpa` | Spring Data JPA `NotificationPreferenceStore` + `SuppressionStore` |
+| `casehub-platform-subscriptions-spring-jpa` | `casehub-platform-subscriptions-jpa` | Spring Data JPA `SubscriptionStore` |
+| `casehub-platform-datasource-spring-jpa` | `casehub-platform-datasource-jpa` | Spring Data JPA `DataSourceRegistry` |
+| `casehub-platform-digest-spring-jpa` | `casehub-platform-digest-jpa` | Spring Data JPA `DigestBuffer` |
+| `casehub-platform-delivery-tracking-spring-jpa` | `casehub-platform-delivery-tracking-jpa` | Spring Data JPA `DeliveryAttemptStore` with `SKIP LOCKED` claims |
+| `casehub-platform-view-spring-jpa` | `casehub-platform-view-jpa` | Spring Data JPA `SubjectViewStore` + `ViewMembershipTracker` |
+| `casehub-platform-view-spring` | `casehub-platform-view` | `SubjectViewOrchestrator` + `SubjectViewEvaluator` |
+| `casehub-platform-identity-spring` | `casehub-platform-identity` | DID resolver composite + credential validation |
+| `casehub-platform-expression-spring` | `casehub-platform-expression` | Expression engine registry (JQ, MVEL, JEXL) |
+| `casehub-platform-governance-spring` | `casehub-platform-governance` | `PolicyEnforcer` for retry/timeout/circuit-breaker |
+| `casehub-platform-callback-spring` | `casehub-platform-callback` | `BeanPostProcessor` that wraps `@CallbackEligible` SPIs |
+| `casehub-platform-mcp-spring` | `casehub-platform-mcp` + `casehub-platform-mcp-dispatch` | MCP tool infrastructure, including the `casehub_model` / `casehub_search` navigation tools that Quarkus apps get from `casehub-platform-mcp-dispatch` |
+| `casehub-platform-agent-*-spring` | `casehub-platform-agent-*` | Agent backend auto-configs (Claude, OpenAI, Codex, Gemini, Gemini CLI, Ollama, Router, Config, Gate) + ChatModel routing (3 manual configs) |
+| `casehub-platform-spring-actuator` | `casehub-platform-observability` | Health indicators (model registry, agent backends, delivery channels, SCIM, certificate expiry), metrics BPP (wraps AgentBackend + AccessControlProvider), info contributor |
+
+### Auto-configuration behaviour
+
+Every Spring module uses `@AutoConfiguration` with `@ConditionalOnMissingBean`. To override a platform default, declare your own `@Bean` of the same type — it takes precedence automatically.
+
+```java
+@Configuration
+public class MyPrincipalConfig {
+
+    @Bean
+    public CurrentPrincipal currentPrincipal(SecurityContext securityContext) {
+        return new MyOidcPrincipal(securityContext);
+    }
+}
+```
+
+The platform mock (`MockCurrentPrincipal`) backs off because your bean satisfies `@ConditionalOnMissingBean`.
+
+### CDI to Spring mapping
+
+| CDI (Quarkus) | Spring Boot | Notes |
+|---------------|-------------|-------|
+| `@ApplicationScoped` | `@Bean` in `@AutoConfiguration` | Singleton scope |
+| `@DefaultBean` | `@ConditionalOnMissingBean` | Backs off when app provides its own |
+| `@Alternative @Priority(N)` | `@Primary` or `@Order(N)` | Priority-based selection |
+| `@Inject` | Constructor injection | Both prefer constructor injection |
+| `@ConfigMapping(prefix)` | `@ConfigurationProperties(prefix)` | Type-safe config binding |
+| `@Observes StartupEvent` | `@EventListener ApplicationStartedEvent` | Startup hooks |
+| `@Scheduled(every)` | `@Scheduled(fixedDelay/cron)` | Periodic tasks |
+| `Instance<T>` | `ObjectProvider<T>` or `List<T>` | Optional/multi injection |
+| CDI `@Decorator` | `BeanPostProcessor` | Transparent wrapping |
+| `Event.fire()` | `ApplicationEventPublisher` | CDI events → Spring events |
+
+### Test setup
+
+Add `casehub-platform-spring-testing` (test scope) for mutable `CurrentPrincipal` and SPI stubs.
+
+**Basic test with H2:**
+
+```java
+@SpringBootTest
+@Import(TestStubConfiguration.class)
+class MyTest {
+
+    @Autowired
+    private PreferenceProvider preferenceProvider;
+
+    @Test
+    void preferencesWork() {
+        // ...
+    }
+}
+```
+
+**Test `application.properties`:**
+
+```properties
+spring.datasource.url=jdbc:h2:mem:testdb;MODE=PostgreSQL
+spring.datasource.driver-class-name=org.h2.Driver
+spring.jpa.hibernate.ddl-auto=create-drop
+spring.flyway.enabled=false
+```
+
+H2 with `MODE=PostgreSQL` approximates PostgreSQL behaviour for integration tests. Disable Flyway and use `ddl-auto=create-drop` so Hibernate generates the schema from entities.
+
+### Spring configuration properties
+
+All `casehub.*` properties have IDE autocomplete metadata (`additional-spring-configuration-metadata.json`). See the [Configuration](#configuration) section above for the full property reference — the same property names apply in both `application.properties` (Spring) and `application.properties`/`application.yml` (Quarkus).
+
+### Streams (Spring Boot)
+
+Spring adapters for the four streaming modules. Each delegates to a framework-neutral core POJO.
+
+| Spring module | Listener | Configuration |
+|---------------|----------|---------------|
+| `streams-poll-spring` | `@Scheduled` | `casehub.streams.poll.interval` (ms, default 60000) |
+| `streams-kafka-spring` | `@KafkaListener` | `casehub.streams.kafka.topic`, `spring.kafka.consumer.*` |
+| `streams-amqp-spring` | `@RabbitListener` | `casehub.streams.amqp.queue`, `spring.rabbitmq.*` |
+| `streams-camel-spring` | `@EventListener` | Requires `camel-spring-boot-starter` on classpath |
+
+All streams modules use synchronous `ApplicationEventPublisher.publishEvent()` for CloudEvent dispatch — semantically equivalent to Quarkus CDI `fireAsync()` (message acked after all listeners complete). A slow `@EventListener` blocks the consumer thread. Add `@Async` to individual listeners if throughput is a concern.
+
+**Kafka config mapping** (SmallRye → Spring):
+- `mp.messaging.incoming.<channel>.topic` → `casehub.streams.kafka.topic`
+- `mp.messaging.incoming.<channel>.bootstrap.servers` → `spring.kafka.consumer.bootstrap-servers`
+
+**AMQP config mapping** (SmallRye → Spring):
+- `mp.messaging.incoming.<channel>.address` → `casehub.streams.amqp.queue`
+- `mp.messaging.incoming.<channel>.host` → `spring.rabbitmq.host`
+
+### REST controller generation (`rest-spring-generator`)
+
+The `rest-spring-generator` Maven plugin generates Spring MVC `@RestController` classes from existing JAX-RS `@Path` resources. Each generated controller delegates to a framework-neutral core POJO — the same POJO that the Quarkus resource uses.
+
+**Prerequisite — core extraction.** Each `@Path` resource must delegate to a single injected POJO. The scanner finds the first `@Inject` field (or the first constructor parameter) and treats its type as the delegate. Resources with no injectable delegate are skipped.
+
+```
+MyResource.java                  → thin @Path adapter (one-liner methods)
+core/MyCore.java                 → business logic, constructor-injected, typed returns
+```
+
+Core POJO rules:
+- Constructor injection only — no CDI, no Spring, no JAX-RS imports
+- Typed return values (`List<T>`, `Optional<T>`, `T`, `void`) — never `Response`
+- `@jakarta.transaction.Transactional` on methods where needed (portable annotation)
+- Package: `<resource-package>.core`
+
+**Plugin configuration:**
+
+```xml
+<plugin>
+    <groupId>io.casehub</groupId>
+    <artifactId>casehub-platform-rest-spring-generator</artifactId>
+    <version>${version.io.casehub}</version>
+    <executions>
+        <execution>
+            <id>generate-rest</id>
+            <goals><goal>generate</goal></goals>
+            <configuration>
+                <quarkusModules>
+                    <quarkusModule>${project.basedir}/../my-module</quarkusModule>
+                </quarkusModules>
+            </configuration>
+        </execution>
+        <execution>
+            <id>verify-rest-drift</id>
+            <goals><goal>verify</goal></goals>
+            <phase>verify</phase>
+            <configuration>
+                <quarkusModules>
+                    <quarkusModule>${project.basedir}/../my-module</quarkusModule>
+                </quarkusModules>
+            </configuration>
+        </execution>
+    </executions>
+</plugin>
+```
+
+Point `<quarkusModules>` at each module directory containing `@Path` resources with core delegates. The plugin scans Jandex indexes from those modules' build output.
+
+**Excluding resources:** Resources that use framework-specific types the generator cannot translate (JAX-RS SSE, `@RestForm FileUpload`, JSON-RPC dispatch) can be excluded by fully-qualified class name:
+
+```xml
+<configuration>
+    <excludeClassNames>
+        <excludeClassName>com.example.SseResource</excludeClassName>
+    </excludeClassNames>
+    <quarkusModules>...</quarkusModules>
+</configuration>
+```
+
+Add the same `<excludeClassNames>` to both `generate` and `verify` executions.
+
+**What gets generated:**
+
+| JAX-RS | Spring MVC |
+|--------|-----------|
+| `@Path` resource class | `@RestController` + `@RequestMapping` |
+| `@GET`/`@POST`/`@PUT`/`@DELETE`/`@PATCH` | `@GetMapping`/`@PostMapping`/etc. |
+| `@PathParam` | `@PathVariable` |
+| `@QueryParam` | `@RequestParam` |
+| `@HeaderParam` | `@RequestHeader` |
+| Body parameter | `@RequestBody` |
+| `void` return | `ResponseEntity<Void>` (204 No Content) |
+| `Optional<T>` return | `ResponseEntity<T>` (200 or 404) |
+| `T` return | `ResponseEntity<T>` (200 OK) |
+| `Flow.Publisher<T>` return | `SseEmitter` (virtual-thread subscriber) |
+| `ExceptionMapper<T>` | `@ControllerAdvice` + `@ExceptionHandler` |
+| `ContainerRequestFilter` | `Filter` with `@Order` |
+
+Naming convention: `FooResource` → `FooController`. If the class name doesn't end in `Resource`, `Controller` is appended.
+
+**Drift detection:** The `verify` goal compares generated output against the current Jandex state. If a resource is added, renamed, or a method signature changes, `mvn verify` fails with a diff — ensuring generated controllers stay in sync with their Quarkus sources.
+
+**SSE endpoints:** Core methods returning `Flow.Publisher<T>` (JDK reactive streams) generate Spring `SseEmitter`-based controllers. The generated code subscribes on a virtual thread, forwards items via `emitter.send()`, and completes on `onComplete`/`onError`. On the Quarkus side, the resource wraps the same publisher with `Multi.createFrom().publisher()`.
+
+### Jackson 2 bridge
+
+Spring Boot 4 defaults to Jackson 3 (`tools.jackson`). casehub core modules use Jackson 2 (`com.fasterxml`). The starter includes `spring-boot-jackson2` to auto-configure a Jackson 2 `ObjectMapper` so both frameworks inject the same type. This bridge will be removed when Quarkus 4 GA aligns on Jackson 3 (~Nov 2026).
+
+### Observability (Actuator)
+
+When `spring-boot-starter-actuator` is on the classpath, the platform automatically contributes:
+
+**Health indicators** (each activates only when the relevant SPI bean exists):
+- Model registry — UP when models are registered
+- Agent backends — UP when ≥1 backend discovered
+- Delivery channels — UP when channels registered
+- SCIM endpoint — readiness check, pings the SCIM server
+- Certificate expiry — WARNING when certs near expiry, DOWN when expired
+
+**Metrics** (via Micrometer):
+- `casehub.platform.agent.invocations` — counter per backend
+- `casehub.platform.agent.invocation.duration` — timer per backend
+- `casehub.platform.agent.sessions.opened` — counter per backend
+- `casehub.platform.acl.can_access` — counter per action
+- `casehub.platform.acl.can_access.duration` — timer per action
+- `casehub.platform.model.registry.size` — gauge
+- `casehub.platform.delivery.channels.registered` — gauge
+- `casehub.platform.agent.backends.discovered` — gauge
+
+**Info contributor:** Platform version, discovered agent backends, model registry size.
+
+No additional configuration needed — add `spring-boot-starter-actuator` and metrics/health appear automatically.
+
+### DevTools restart excludes
+
+`platform-spring` includes `META-INF/spring-devtools.properties` that excludes `io.casehub.platform.*` from DevTools restart class scanning. Platform library classes don't change during development — excluding them reduces restart latency.
+
+### Complete `pom.xml` template
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+         https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.1.1</version>
+    </parent>
+
+    <groupId>com.example</groupId>
+    <artifactId>my-casehub-app</artifactId>
+    <version>1.0-SNAPSHOT</version>
+
+    <properties>
+        <casehub.version>0.2-SNAPSHOT</casehub.version>
+    </properties>
+
+    <dependencies>
+        <!-- CaseHub platform — core starter -->
+        <dependency>
+            <groupId>io.casehub</groupId>
+            <artifactId>casehub-spring-boot-starter</artifactId>
+            <version>${casehub.version}</version>
+            <type>pom</type>
+        </dependency>
+
+        <!-- Add for LLM agent support -->
+        <!-- <dependency>
+            <groupId>io.casehub</groupId>
+            <artifactId>casehub-spring-boot-starter-agent</artifactId>
+            <version>${casehub.version}</version>
+            <type>pom</type>
+        </dependency> -->
+
+        <!-- Spring Boot starters -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <!-- Database -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Test -->
+        <dependency>
+            <groupId>io.casehub</groupId>
+            <artifactId>casehub-platform-spring-testing</artifactId>
+            <version>${casehub.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <repositories>
+        <repository>
+            <id>casehub</id>
+            <url>https://maven.pkg.github.com/casehubio/*</url>
+        </repository>
+    </repositories>
+</project>
+```
+
+### Starter selection guide
+
+| Need | Starter | Adds |
+|------|---------|------|
+| Core platform SPIs, JPA persistence, mock fallbacks | `casehub-spring-boot-starter` | persistence, ACL, notifications, subscriptions, callbacks, identity, credentials, OIDC, SCIM, actuator health/metrics |
+| AI agent invocation (Claude, OpenAI, Gemini, etc.) | `casehub-spring-boot-starter-agent` | all agent backends + gate rate limiter (pulls in core transitively) |
+| External event streams (Kafka, AMQP, webhooks, polling) | `casehub-spring-boot-starter-streams` | Kafka, AMQP, Camel, Poll adapters (pulls in core transitively) |
+
+For fine-grained control, skip starters and add individual modules from the Spring modules table.
+
+### Troubleshooting
+
+**Jackson 2/3 type conflicts:** Spring Boot 4 defaults to Jackson 3. If you see `ClassNotFoundException` for `com.fasterxml.jackson.*` types, ensure `spring-boot-jackson2` is on the classpath — the core starter includes it automatically. If you use a custom parent POM (not `spring-boot-starter-parent`), add it explicitly.
+
+**`@EntityScan` required:** Hibernate doesn't scan JARs for entities by default. Add `@EntityScan("io.casehub.platform")` to your application class — without it, JPA modules fail with "unknown entity" errors.
+
+**Flyway migration locations:** Each JPA module ships its own migrations under `classpath:db/<module>/migration`. Add all locations to `spring.flyway.locations`:
+```properties
+spring.flyway.locations=classpath:db/migration,classpath:db/platform/migration,classpath:db/acl/migration
+```
+Missing a location means missing tables — check the Flyway locations table in the Configuration section.
+
+**H2 test mode:** Use `MODE=PostgreSQL` in the JDBC URL for integration tests: `jdbc:h2:mem:testdb;MODE=PostgreSQL`. This handles PostgreSQL-specific syntax (recursive CTEs, JSON operators). Disable Flyway (`spring.flyway.enabled=false`) and use `spring.jpa.hibernate.ddl-auto=create-drop` for H2.
+
+**Health indicators not appearing:** Platform health indicators require `spring-boot-starter-actuator` on the classpath AND the relevant SPI bean to be present. If a health check doesn't appear at `/actuator/health`, verify the backing bean exists (e.g., `MutableModelRegistry` for model registry health).
+
+**Bean ordering with agent-gate:** If you see `AgentProvider` calls not rate-limited, check that `agent-gate-core` is on the classpath. The `MetricsBeanPostProcessor` (order 1900) and `AgentGateBeanPostProcessor` (order 2000) compose — metrics wraps first, then gate wraps the result.
 
 ---
 

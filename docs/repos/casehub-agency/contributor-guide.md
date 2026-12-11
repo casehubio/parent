@@ -8,7 +8,14 @@
 
 ## Module Structure
 
-Single module -- `casehub-agency` is a flat library, not a multi-module reactor. Single artifact: `casehub-agency`.
+Multi-module reactor; the root `pom.xml` is the source of truth for the module list and `CLAUDE.md` describes each module.
+
+- `agency-core` holds the framework-neutral code: every `io.casehub.agency.*` package in the table below. It is not Jandex-indexed.
+- `agency` wires agency-core for Quarkus (`AgencyBeans`) and is Jandex-indexed. `agency-spring` does the same for Spring Boot (`AgencyAutoConfiguration`).
+- `engine-adapter-core`, `engine-adapter` and `engine-adapter-spring` follow the same core / CDI / Spring split for the engine adapter.
+- The YAML front ends are `agentic-yaml`, `avatar-yaml` and `summarisation-yaml` (each with a `-deployment` module where Quarkus needs one); the annotation front end is `annotations` (`runtime`, `deployment`).
+- `summarisation-api` and `cloudevents` are dependency-light and can be used without the rest.
+- `speech-api` and `speech-ws` hold the avatar speech pipeline; `speech-deployment` and `speech-demo` build only under the `jdk22+` profile. The STT/TTS SPIs and the sherpa-onnx implementation live in the connectors repo.
 
 | Path | Contents |
 |------|----------|
@@ -22,7 +29,6 @@ Single module -- `casehub-agency` is a flat library, not a multi-module reactor.
 | `agency-core/src/main/java/io/casehub/agency/orchestration/listener/` | Accountability listeners: `EventLogListener`, `LedgerExecutionListener`, `MetricsListener`, `OrchestrationEventType` |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/execution/` | Execution model: drivers, invokers, backends, state machine (11 files) |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/pattern/` | Pattern DSL: `Patterns` entry point, 8 builders + `AbstractPatternBuilder` base class |
-| `agency-core/src/main/java/io/casehub/agency/orchestration/plan/` | `ExecutionPlan<T>` -- DAG record with cycle validation |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/routing/` | Routing SPI: `RoutingStrategy`, `RoutingDecision`, `Routing` factory, 4 implementations + `StageGate`/`StageAwareCandidateSupplier` |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/termination/` | Termination SPI: `TerminationCondition`, `TerminationDecision`, `Termination` factory, 4 implementations |
 | `agency-core/src/main/java/io/casehub/agency/governance/routing/` | Trust routing audit types -- compliance records for routing decisions |
@@ -31,9 +37,9 @@ Single module -- `casehub-agency` is a flat library, not a multi-module reactor.
 | `agency-core/src/main/java/io/casehub/agency/perception/llm/` | LLM-backed `ContentSummariser<T>` -- generic synthesis via `AgentProvider` |
 | `agency-core/src/main/java/io/casehub/agency/perception/observation/` | Observation accumulator -- tiered, demand-driven rendering for LLM agent prompts (4 files) |
 | `agency-core/src/main/java/io/casehub/agency/perception/observation/affordance/` | Affordance grounding -- per-entity observation rendering for LLM agents (5 files) |
-| `agency-core/src/main/java/io/casehub/agency/social/cognition/` | Social cognition speech integration -- SocialAvatarCognition, SocialPromptAssembler, ProactiveSpeechSupport, AttentionPromptSection, 10 PromptSection implementations |
+| `agency-core/src/main/java/io/casehub/agency/social/cognition/` | Cognition integration -- `CognitionAvatarAdapter` (`AvatarCognition` impl delegating to neocortex `CognitionCore`) |
 
-Tests mirror source layout under `src/test/java/`. Integration test examples exist in:
+Tests for agency-core live in `agency-core/src/test/java`, mirroring the source packages. The `agency` module keeps only tests for its own two classes (`AgencyBeans`, `LlmReflectionSynthesizer`) and `RepositoryHygieneTest`. Integration test examples exist under `agency-core/src/test/java/io/casehub/agency/` in:
 - `summarisation/examples/clinical/` -- L1-L4 clinical pipeline (vital readings -> care phases -> narratives)
 - `summarisation/examples/logistics/` -- L1-L4 logistics pipeline (package scans -> anomalies -> hub phases -> narratives)
 - `summarisation/examples/decision/` -- two-level decision narrative pipeline (trading signals -> step summaries -> trade narratives)
@@ -41,25 +47,47 @@ Tests mirror source layout under `src/test/java/`. Integration test examples exi
 - `summarisation/examples/multiagent/` -- multi-agent observation pipeline with partitioned observation service
 - `agentic/decomposition/examples/incident/` -- HTN hybrid decomposition for incident response
 
+### Deployment module structure
+
+Each Quarkus deployment module follows the same pattern:
+
+1. **Runtime module** has `META-INF/quarkus-extension.properties` pointing to the deployment artifact
+2. **Deployment module** has an `*Processor` class with `@BuildStep` methods
+3. Each processor registers a `FeatureBuildItem` for Quarkus feature tracking
+4. Build items carry scanned data between steps; recorders produce `RuntimeValue<T>` for synthetic beans
+
+The annotation front end (`annotations/deployment`) scans `@Supervisor`, `@Debate` etc. from the Jandex index via `PatternAnnotationStep`, validates governance annotations via `GovernanceAnnotationStep`, and compiles each `PatternDescriptor` to an `ExecutionModel` synthetic bean using `PatternModelCompiler`. The recorder returns `RuntimeValue<ExecutionModel>` and runs at `STATIC_INIT` — no CDI container needed for compilation.
+
+### Build notes
+- **Stale MVEL build output.** `target/generated-classes/mvel/lambda-registry.dat` written by an older mvel3 makes `summarisation-yaml` and `agentic-yaml` tests fail with "Unsupported lambda-registry format.version: 2 (expected 3)". Run `mvn clean` on the module.
+- **mvel3 version.** `casehub-parent` manages the mvel3 version for the whole platform. Do not pin it in this repo.
+- **CI.** `publish.yml` builds and runs every test on pull requests and on pushes to main; deploying to GitHub Packages and triggering downstream repos happen only after that passes.
+- **Repository checks.** `RepositoryHygieneTest` in the `agency` module fails the build if debug artefacts are tracked, a workflow names a module that no longer exists, `publish.yml` could deploy untested code, or `CLAUDE.md` stops naming a module.
+- **speech-demo development pages.** The animation retargeting test pages are in `speech-demo/src/dev/resources` and are served only with `mvn quarkus:dev -Pdev-pages`. Authoring scripts are in `speech-demo/tools`.
+
 ## Internal Architecture
 
 ### Execution Driver Internals
 
 `AbstractExecutionDriver<T>` is the base class for both `OrchestratedDriver` and `ChoreographedDriver`. It implements a five-phase iteration loop:
 
-1. **Route** -- invoke `RoutingStrategy.route()` with current candidates and state
+1. **Route** -- invoke `RoutingStrategy.route()` with current candidates and state; `RoutingContext` carries the iteration count so strategies can be stateless
 2. **Activate** -- evaluate `ActivationRule.shouldActivate()` for each selected agent
-3. **Dispatch** -- invoke agents via `AgentInvoker` (handles ExternalAgent, ComposedAgent natively; ChannelAgent/WorkerAgent/HumanAgent require custom invokers)
+3. **Dispatch** -- invoke agents via `AgentInvoker`; `ComposedAgent` is intercepted by the driver to propagate the invoker and cancel chain (when no custom `ExecutionBackend` is configured — backends control their own invoker and cancel lifecycle); PARALLEL/VOTING/SWARM patterns dispatch concurrently via virtual threads
 4. **Aggregate** -- run `AggregationStrategy.aggregate()` on collected results
 5. **Terminate** -- evaluate `TerminationCondition.evaluate()` to decide Continue/Complete/Failed/Escalate
 
-Key internal state:
-- `AtomicReference<ExecutionState>` -- sealed 7-state machine (Idle -> Running -> WaitingForAgent -> ... -> Complete/Faulted/Cancelled)
-- `Map<AgentRef, Integer> activationCounts` -- per-agent activation tracking
-- `Map<AgentRef, Integer> consecutiveIdleCounts` -- idle detection for activation context
-- `volatile boolean cancelled` -- cooperative cancellation
+**Per-run state isolation.** All mutable execution state lives in `RunContext`, created fresh per `execute()` call. The driver itself holds only the immutable `AgentInvoker` and a volatile reference to the active `RunContext`. This means an `ExecutionModel` can be executed concurrently, sequentially, and as a nested `ComposedAgent` without state leakage between runs.
 
-`OrchestratedDriver` runs the loop imperatively (while loop, transitions to Running each iteration). `ChoreographedDriver` runs it reactively (transitions to WaitingForEvent between iterations).
+`RunContext` holds:
+- `AtomicReference<ExecutionState>` -- sealed 7-state machine (Idle -> Running -> WaitingForAgent -> ... -> Complete/Faulted/Cancelled)
+- `Map<AgentRef, Integer> activationCounts` / `consecutiveIdleCounts` -- per-agent activation tracking
+- `volatile boolean cancelled` -- cooperative cancellation; `isCancelled()` checks the parent chain for nested `ComposedAgent` cancel propagation
+- `LinkedBlockingQueue<DriverEvent> eventQueue` -- per-run event queue for `ChoreographedDriver`
+
+**Routing strategies are stateless.** `SequentialRouting` and `RoundRobinRouting` derive their position from `RoutingContext.iteration()`, not instance fields. Custom strategies should follow the same pattern.
+
+`OrchestratedDriver` runs the loop imperatively (while loop, transitions to Running each iteration). `ChoreographedDriver` runs it reactively (transitions to WaitingForEvent between iterations; blocks on `eventQueue` when no `EventSource` is configured).
 
 ### Pattern Builder Architecture
 
@@ -82,6 +110,25 @@ Each builder overrides defaults for its pattern topology:
 | `HtnBuilder` | Sequential | CollectAll | After 1 iteration (dynamically adjusted) |
 
 `HtnBuilder` is special: its `execute(T)` override flattens the HTN tree via decomposition, builds a dynamic `ExecutionModel` with agent count derived from the plan, then runs via `OrchestratedDriver`.
+
+### Canonical Pattern Model Architecture
+
+All front ends (YAML, annotations, Java DSL) target a shared `PatternModel` sealed record hierarchy in `agency-core`. This is the single intermediate representation between human-authored declarations and the runtime `ExecutionModel`.
+
+```
+YAML (PatternDefinition)  ──→  PatternDefinitionMapper.map()  ──→  PatternModel  ──→  PatternModelCompiler.compile()  ──→  ExecutionModel
+Annotations (PatternDescriptor)  ──→  PatternDescriptorMapper.map()  ──→  PatternModel  ──↗
+Java DSL (PatternModels.*)  ──→  build()  ──→  PatternModel  ──────────────────────────────↗
+```
+
+**How to add a new pattern type:**
+1. Add a variant to `PatternModel` sealed interface
+2. Add default strategy selection to `PatternModelCompiler` (routing, termination, aggregation switches)
+3. Add a builder method to `PatternModels` (or extend `AbstractBuilder` for type-specific fields)
+4. Add a mapping case to each front-end mapper (`PatternDefinitionMapper`, `PatternDescriptorMapper`)
+5. Add a `PatternType` enum value if one doesn't exist
+
+The live-strategy `Patterns.*` builders remain unchanged -- they produce `ExecutionModel` directly with injected strategy instances. `PatternModels.*` is the declarative counterpart using model records.
 
 ### Agentic Decomposition Strategies
 
@@ -215,99 +262,38 @@ Terminal consumer of the summarisation pipeline -- tiered, demand-driven renderi
 
 `ObservationSection` is a sealed interface with three variants: `EntityGroup`, `TextBlock`, `ItemList`. Static factories: `entities()`, `text()`, `items()`.
 
-### Drive Architecture (Compositor Pattern)
+### Cognition Integration
 
-The drive sub-package (`social.drive`) follows a *compositor pattern* that deliberately breaks the universal `record()` + `tick()` contract used by all six social cognition orchestrators. Drives consume derived state from other orchestrators rather than accumulating raw signals, so `record()` has nothing to accumulate.
+Agency retains a thin integration layer for wiring neocortex's `CognitionCore` into the speech pipeline. All orchestrators, prompt sections, drives, goals, narratives, and social emergence types now live in `casehub-neocortex-cognition`.
 
-**Lifecycle:** `DriveOrchestrator.tick(agentId, tenantId, AgentDescriptor)` evaluates four `DriveSource` implementations, delegates modulation and composition to `DriveComposer`, and caches the resulting `DriveProfile`. `currentDrives(agentId, tenantId)` returns the cached state. Per-agent `ReentrantLock` guards `tick()` -- same concurrency model as other orchestrators.
+**CognitionAvatarAdapter** (`AvatarCognition` impl): delegates to neocortex `CognitionCore` for all cognitive operations. Five methods: `wrapAssembler()` enriches prompts via `CognitionRenderContext`, `initialize()` hydrates orchestrator state, `tick()` drives the cognition cycle (plus optional `CognitiveEvolutionAdapter`), `evaluateProactive()` delegates to `ProactiveSpeechSupport`, `recordInteraction()` dispatches per-turn signals. Optional `CognitiveGoalOrchestrator` integration consumes goal decay revisions and transitions eidos goal lifecycle state.
 
-**DriveSource SPI:** `@FunctionalInterface` with `DriveIntensity evaluate(agentId, tenantId)`. Each implementation takes its source orchestrator as a constructor dependency and reads its public accessors. Each concrete implementation caches the intermediate data read during `evaluate()` and exposes it via a typed accessor (`lastGaps()`, `lastTrend()`, `lastProfiles()`, `lastSnapshots()`). Goal mappers consume this cached data instead of re-querying the source orchestrators. `DriveOrchestrator` exposes concrete sources via `curiosityDrive()` etc. (null for lambda fallbacks). Analogous to `TraitPressureSource<E>` in personality evolution, but pull-based (reads at tick-time) rather than push-based (translates events at record-time).
+**Cognitive evolution ticker** (`social.cognition.evolution`): wires engine's `EvolutionTicker` into the cognitive agent's tick cycle. `CognitiveEvolutionAdapter` uses CURIOSITY drive intensity to modulate tick frequency; `CircuitBreakerMoodMapper` feeds circuit breaker state to PAD mood signals. `EvolutionTickBridge` (`@FunctionalInterface`) is the consumer binding point.
 
-**Modulation flow:** Raw intensities from four sources → mood modulation (PAD axes from `MoodOrchestrator.currentMood()`) → personality modulation (`AgentDescriptor.disposition()` weights per `DispositionAxis`) → intensity clamping → weighted composition → `DriveProfile`.
+**Memory hygiene evolution loop** (`social.memory.evolution`): registers memory hygiene as a participant in the engine's continuous evolution pipeline. `MemoryHygieneProposalSource` proposes tuning when quality drops. `MemoryHygieneRegressionEvaluator` monitors component scores. `MemoryHygieneCapabilityArea` provides landscape position mapping. Core memory hygiene implementation lives in neocortex `cognition` module.
 
-**CDI management:** `DriveOrchestrator` and `DriveComposer` are `@ApplicationScoped`. DriveOrchestrator's `@Inject` constructor takes `Instance<MemoryHygieneOrchestrator>` (optional -- curiosity drive returns zero when hygiene is not CDI-managed), `StrategyLearningOrchestrator`, `UserModelOrchestrator`, `MentalModelOrchestrator`, `MoodOrchestrator`, `DriveComposer`, and `DriveConfig`. Drive sources are constructed internally -- they are not CDI beans. Per-drive config params (affiliation decay threshold, stale duration, autonomy confidence floor) are in `DriveConfig`.
+## Multi-Swarm Coordination Architecture
 
-**Lifecycle wiring:** `InnerLifeOrchestrator` injects `DriveOrchestrator` and calls `tick()` at the start of `doTick()`. This ensures drives are computed before inner life logic runs. The scheduler owns the full tick ordering: source orchestrators → `DriveOrchestrator` → `GoalProposalOrchestrator`.
+The multi-swarm coordination system enables coordination across multiple swarm instances via a tiered protocol. Engine owns identity and lifecycle; agency owns coordination intelligence.
 
-**Observation rendering:** `CognitiveObservationSections.motivationalStateSection(DriveProfile)` renders the drive profile as an `ObservationSection.ItemList`. Per-axis items show intensity (1dp) and trigger provenance. Axes below 0.05 intensity are filtered. Downstream apps include this section in their `WorldObservationProvider` implementation.
+| Layer | What it does |
+|-------|-------------|
+| L0 -- Signal routing | `CoordinationBus<MultiSwarmSignal>` predicate-filtered pub/sub with ring-buffer replay. `MultiSwarmListenerBridge` transforms engine `SwarmCoordinationListener` events into `MultiSwarmSignal` instances. |
+| L1 -- Relevance scoring | `RelevanceScorer` interface with two strategies: `WeightedRelevanceScorer` (default, linear + online learning) and `BjtRelevanceScorer` (Bayesian junction tree, models conditional independence). `EscalationGate` interface, same two strategies. Builder: `.weightedScoring()` or `.bjtScoring()`. Both are generalised -- no per-domain training needed. |
+| L2 -- Conflict detection | `BeliefSet<SwarmConclusion>` with AGM belief revision. `DomainConsistencyChecker` detects structural negation in `entity:state` format -- domains with different conclusion formats plug in their own `ConsistencyChecker<SwarmConclusion>`. |
+| L3 -- LLM mediation | Optional. When `agentProvider()` is set on the builder, enables LLM-backed conflict resolution for cases L2 cannot resolve mechanically. |
 
-**Upstream API additions for drive sources:**
-- `MemoryHygieneOrchestrator.knowledgeGaps()` → `KnowledgeGapSummary` (in `social.memory`)
-- `StrategyLearningOrchestrator.engagementTrend()` → `EngagementTrend` (in `social.cognition`)
-- `UserModelOrchestrator.activeProfiles()` → cross-subject profile aggregation
-- `MentalModelOrchestrator.activeSnapshots()` → cross-subject mental model aggregation
+**Engine/agency boundary:** Engine-api provides `SwarmDescriptor` (swarm identity), `MultiSwarmRegistry` SPI (registration/lookup), `SwarmCoordinationListener` swarmId overloads (lifecycle events), and `CrossSwarmConvergenceEvaluator` SPI. Engine runtime-core provides `InMemoryMultiSwarmRegistry` and `AllConvergedEvaluator`. Agency provides all coordination intelligence via `MultiSwarmTopology`.
 
-### Goal Proposal (Compositor Pattern)
+**Composition root:** `MultiSwarmTopology` implements both `CoordinationTopology` (topology lifecycle) and `RegistryListener` (dynamic scorer/gate creation). The builder wires L0-L2 automatically. Registered via `MultiSwarmTopologyBuilder.build()` which also calls `registry.addListener(topology)`.
 
-The goal sub-package (`social.goal`) is Layer 2 of the autonomous intelligence stack. It translates drive signals into concrete `AgentGoal` proposals that the engine's existing goal lifecycle can decompose and execute.
+**YAML surface:** `TopologySpec.MultiSwarm` with optional `MultiSwarmCoordinationSpec` thresholds. `MultiSwarmTopologyCompiler.compile()` produces a `CompiledMultiSwarm` from the spec.
 
-**Compositor guarantee:** `GoalProposalOrchestrator.tick()` evaluates mappers, caches proposals, and returns the result -- no side effects. The scheduler reads `currentProposals()` (or the tick result) and calls `GoalFormationService.propose()` (engine-api) to register goals. This enables inspection of proposals before registration and aligns with the engine's `autoApprove` governance.
+**Generalisation:** The scoring layer (L1) is domain-agnostic. All four input features -- capability overlap (Jaccard), domain tag match, signal confidence, historical relevance -- are structural properties of the inter-swarm relationship, not domain-specific knowledge. No per-domain training is needed. The BJT CPT encodes general principles validated across 22K input points. Online learning (when neocortex#856 is resolved) fine-tunes for specific deployments but is not required.
 
-**DriveGoalMapper SPI:** `@FunctionalInterface` with `@Nullable DriveGoalProposal evaluate(agentId, tenantId, DriveIntensity)`. Each implementation injects the corresponding concrete `DriveSource` (e.g., `CuriosityGoalMapper` takes `CuriosityDrive`) and reads cached intermediate data via the `last*()` accessor. Returns null when no goal is warranted or cached data is null. Four implementations: `CuriosityGoalMapper`, `CompetenceGoalMapper`, `AffiliationGoalMapper`, `AutonomyGoalMapper`.
+**Convention dependency:** `DomainConsistencyChecker` (L2) assumes conclusions follow `entity:state` format for structural negation detection. This is the only convention-dependent component. Domains using different formats implement their own `ConsistencyChecker<SwarmConclusion>` -- the builder accepts any implementation via `.consistencyChecker()`.
 
-**Capacity and lifecycle:** Drive-sourced goals occupy a separate budget (`maxDriveGoals=3` of `MAX_GOALS=10`). Proposals ranked by drive intensity when exceeding capacity. Relevance re-evaluation abandons goals when the originating drive drops below `relevanceThreshold` for longer than `staleAfter`. Failure-abandoned goals (via `GoalSignalStore`) are suppressed from re-proposal.
-
-**Engine integration (Batch 2):** `GoalFormationService` SPI in engine-api extracts case-independent goal registration (validation, deduplication, capacity, audit) from `GoalFormationEvaluator`. `GoalRemovalService` SPI provides reusable goal removal with audit. `ProposedGoal` gains `@Nullable Map<String, String> attributes` for goal provenance. Drive-sourced goals store `{"source": "drive", "driveAxis": "CURIOSITY"}`.
-
-**LLM goal formation:** `DriveGoalFormationStrategy` SPI with `LlmDriveGoalFormationStrategy` implementation provides drive-specific LLM prompt framing as an opt-in alternative to heuristic mappers. Accepts `DriveGoalFormationContext` (axis, intensity, trigger, existing goals, remaining capacity) and produces richer `DriveGoalProposal` descriptions via `AgentProvider`. Graceful degradation on LLM failure. Follows the heuristic/LLM tiering pattern from summarisation.
-
-**Consumer integration:** The scheduler (quarkmind, claudony, etc.) wires the full tick loop -- source orchestrators → NarrativePipeline → NarrativeOrchestrator → DriveOrchestrator → GoalProposalOrchestrator → GoalFormationService. The scheduler reads `GoalProposalTick.Changes` and applies all four signal types: register proposals via GoalFormationService, remove abandoned goals, apply priority adjustments via `AgentGoal.toBuilder().priority()`, apply governance attribute updates via `AgentGoal.toBuilder().attributes()`.
-
-**Governed priority escalation (#166):** GoalProposalOrchestrator pipeline extends with three phases after per-axis mapping: (1) cross-axis composition — detects `DerivedTheme`s with ≥2 positive axis weights above `crossAxisMinWeight`, creates compound proposals with dominant axis; (2) escalation evaluation — `GoalEscalationPolicy` SPI checks narrative alignment, synthesis-cycle tracking counts confirmed alignment cycles before escalating to PRIMARY; (3) demotion evaluation — checks existing PRIMARY drive-sourced goals for lost alignment with their escalation theme, demotes after sustained misalignment. All phases require `Instance<NarrativeOrchestrator>` (optional — when absent, phases are skipped and goals stay SECONDARY).
-
-**GoalEscalationPolicy SPI:** `@FunctionalInterface` returning `@Nullable EscalationResult`. `NarrativeGoalEscalationPolicy` implementation: selects strongest qualifying theme by `salience × axisWeight`, sign-aware (positive weights only), count-based cap via `maxPrimaryDriveGoals`. Escalation provenance flows into `ProposedGoal.attributes` (`escalatedBy`, `escalation.theme`, timestamps). Engine-side defence-in-depth: `DefaultGoalFormationService` rejects PRIMARY on drive-sourced goals without `escalatedBy` attribute.
-
-**Cross-axis composition (#159):** Inline pipeline step with optional `CrossAxisGoalEnricher` SPI for LLM enrichment. `LlmCrossAxisGoalEnricher` via `AgentProvider` with graceful degradation. Heuristic fallback creates template descriptions. Compound proposals carry `crossAxisWeights` in `proposalAttributes`.
-
-**GoalProposalTick.Changes:** Renamed from `Proposed`. Carries four signal types: `newProposals`, `abandonedGoalNames`, `priorityAdjustments` (`List<PriorityAdjustment>`), `governanceUpdates` (`List<GovernanceAttributeUpdate>`). The scheduler applies all four atomically.
-
-### Narrative Identity (Compositor + Effectful Split)
-
-Layer 3a of the autonomous intelligence stack. Agents construct a first-person autobiography from accumulated reflections. The architecture splits into effectful synthesis and side-effect-free orchestration:
-
-- **NarrativePipeline** (`@ApplicationScoped`, factory) -- wires `ReflectionEventAdapter` (pull-to-push from `ReflectionQueryStore`) → `SummarisationRunner` (with `NarrativeEmissionPolicy` for count + novelty + quiet period gating, `CbrStateStore` for persistent state, `NarrativeOutputProcessor` for episode/theme pruning, `NarrativeContentSummariser.asSummariser()` for LLM synthesis). `tick(agentId, tenantId)` drives the full cycle.
-- **NarrativeContentSummariser** (`@ApplicationScoped`, `ContentSummariser<ReflectionEntry, NarrativeState>`) -- LLM synthesis via `AgentProvider`, incremental episode merge + full theme re-derivation. No gate logic, no pruning, no store writes -- those are pipeline SPI concerns.
-- **NarrativeOrchestrator** (`@ApplicationScoped`, compositor) -- reads `NarrativeStore`, caches `NarrativeState` per agent, returns `NarrativeTick` (Updated/NoChange). No LLM, no side effects. Reads independently from `NarrativeMemory` -- no coupling to the pipeline's write-through cache.
-- **GroupNarrativeOrchestrator** (compositor, not CDI-managed) -- GROUP-scoped mirror of NarrativeOrchestrator. Consumer constructs with `Set<String> memberIds`. `tick(groupId, tenantId)` detects new `GroupEpisode`s and themes.
-
-**Persistence:** `NarrativeStore` SPI with `NarrativeMemory` `@DefaultBean`. `NarrativeStateSchema` handles polymorphic `NarrativeFragment` serialization (type discriminators for `IndividualEpisode`/`GroupEpisode`/`DerivedTheme`). `CbrStateStore` adapts `NarrativeMemory` as `StateStore<NarrativeState>` for the pipeline's write-through cache. `ReflectionQueryStore` SPI provides read access to stored reflections for `ReflectionEventAdapter`.
-
-**Drive modulation:** `NarrativeModulation.compute(NarrativeState)` converts themes to per-axis drive coefficients. `DriveOrchestrator` reads from `NarrativeOrchestrator` via `Instance<>` (optional) and passes modulation to `DriveComposer`. Works identically for individual and group narratives.
-
-**Tick ordering:** Source orchestrators → NarrativePipeline → NarrativeOrchestrator → DriveOrchestrator → GoalProposalOrchestrator.
-
-### Social Emergence
-
-Layer 3b -- collective behaviors emerging from multi-agent interaction.
-
-- **SocialNormDetector** (`@ApplicationScoped`, compositor) -- reads `NormObservation` cases from CBR, groups by `behavioralPattern`, computes adherence rates, classifies strength (EMERGING/ESTABLISHED/DECLINING). Per-tenant caching with prior-state tracking for decline detection. `NormObservationSchema` for CBR serialization.
-- **CollectiveGoalFormation** (compositor, not CDI-managed) -- reads N agents' `DriveProfile`s, computes pairwise alignment (`1 - |diff|` per axis), forms groups via connected components, proposes `CollectiveGoalProposal`s when composite alignment exceeds threshold. Per-group cooldown. `toJointIntention()` bridges proposals to `JointIntention.form()`.
-
-**Consumer construction:** `CollectiveGoalFormation` takes `DriveOrchestrator`, `List<String> agentIds`, and `CollectiveGoalConfig` at construction. The agent set is deployment-time configuration -- consumers produce the bean via `@Produces` or construct directly.
-
-### Social Cognition Speech Integration
-
-The prompt sub-package (`social.cognition`) wires all social cognition orchestrators into the speech pipeline. Three-layer architecture: speech-api defines the SPIs, agency provides the integration, speech-ws consumes via `Instance<>`.
-
-**AvatarCognition SPI** (speech-api): composition root with five methods -- `wrapAssembler()` decorates a base `SpeechPromptAssembler` with social context, `initialize()` hydrates orchestrator state at session open, `tick()` processes accumulated signals across all orchestrators, `evaluateProactive()` checks for proactive initiation, `recordInteraction()` dispatches per-turn signals.
-
-**SocialAvatarCognition** (`@ApplicationScoped`): the agency-side implementation. Injects direct orchestrators (Mood, Drives, MentalModel, UserModel, Strategy) and optional orchestrators via `Instance<>` (Narrative, Goals, InnerLife, AgentRegistry, CognitiveAttentionMediator). Constructs `CognitionCore` with all dependencies. `buildSections()` delegates to `CognitionCore.promptSections()`. Exception isolation: a failing section is logged and skipped, not propagated.
-
-**PromptSection lifecycle:** Sections are plain classes (not CDI beans) constructed by `CognitionCore.promptSections()`. Each implements `@Nullable contribute(PromptContext)` -- the context carries `agentId`, `tenantId`, and `@Nullable subjectId` (resolved per-turn by `SpeechSession` via speaker identification). Subject-scoped sections (`MentalModelPromptSection`, `UserModelPromptSection`) return null when `subjectId` is null (no identified speaker).
-
-**Attention-aware section gating:** `CognitionCore.promptSections()` uses `isEnabled(configFlag, relevanceSet)` instead of raw config flags for section inclusion. When an `AttentionBriefing` is present and contains signals relevant to a domain, that domain's section is force-included even when its config flag is `false`. The mapping from signal categories to cognitive domains lives in `AttentionRelevance` (package-private, `io.casehub.agency.core.social`):
-
-- `GOALS` ← URGENCY_SPIKE, GOAL_RECOGNIZED, DECAY_DETECTED, BLOCKER_RESOLVED, PRIORITY_SHIFT
-- `DRIVES` ← DRIVE_SHIFT
-- `MOOD` ← AFFECT_CHANGE
-- `MENTAL_MODEL` ← RELATIONSHIP_STAGE, BELIEF_REVISED
-- `USER_MODEL` ← RELATIONSHIP_STAGE
-
-When adding a new `SignalCategory` in neocortex, add it to the appropriate `AttentionRelevance` constant. When adding a new attention-gated `PromptSection`, add an `isEnabled()` call in `CognitionCore.promptSections()` with the relevant constant. MERGE_CANDIDATE and EXPERIENCE_GRADUATED have no corresponding prompt section — they are informational only.
-
-**Signal recording:** `recordInteraction()` dispatches to four orchestrators with per-call exception isolation. Subject-scoped signals (UserModel, MentalModel, Strategy) require an identified speaker. MoodOrchestrator is intentionally excluded -- computing meaningful PAD deltas from conversation turns requires sentiment analysis not available in the speech pipeline. InnerLifeOrchestrator receives `observeResponse()` to reset proactive initiation counters.
-
-**Proactive speech:** `ProactiveSpeechSupport` wraps `InnerLifeOrchestrator.tick()` and extracts the `content` field from `InnerLifeTick.Initiated`. The proactive path in speech-ws differs from user-initiated turns: no second LLM call (content is the utterance), no signal recording (self-initiated, not user interaction), content added to history as "assistant" role.
+**Known limitation:** BJT online learning is disabled pending neocortex#856 (`OnlineParameterUpdater.update()` corrupts junction tree inference). BJT inference without learning works correctly. `WeightedRelevanceScorer` provides working online learning as the default strategy.
 
 ## Trust Routing Architecture
 
@@ -341,7 +327,7 @@ Epic #28 tracks extraction of shared patterns from domain repos into agency.
 
 | Repo | What it uses |
 |------|-------------|
-| casehub-drafthouse | Channel + conversation -- DebateProtocol delegates to `ConversationProtocol`, DebateChannelProjection extends `ConversationProjection`, `ChannelAgentDispatcher`, `BoundedProjectionDecorator`, `ContextTracker` |
+| casehub-drafthouse | Channel + conversation -- DebateProtocol delegates to `ConversationConstants`, DebateChannelProjection extends `ConversationProjection`, `ChannelAgentDispatcher`, `BoundedProjectionDecorator`, `ContextTracker` |
 | casehub-engine | `ExecutionModel`, `ExecutionDriver`, `ExecutionResult`, `AgentRef`, `RoutingCandidate`, agentic SPIs |
 | casehub-quarkmind | Summarisation: `SummarisationRunner`, `EventStreamBus`, `EventAccumulator`, `WindowPolicy`, `Summariser`, `EventLevel`, `LevelEvent` |
 

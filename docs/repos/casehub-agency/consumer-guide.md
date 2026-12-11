@@ -9,7 +9,7 @@
 
 ## What This Module Does
 
-Packages recurring cross-application patterns that require LLM integration, classical AI, or foundational API composition. Multi-module reactor with four artifacts: `casehub-agency` (core), `casehub-agency-speech-api` (speech SPIs, zero foundation deps), `casehub-agency-speech-sherpa` (sherpa-onnx FFM implementation, JDK 22+), `casehub-agency-engine-adapter` (engine integration).
+Packages recurring cross-application patterns that require LLM integration, classical AI, or foundational API composition. Multi-module reactor. The artifacts most consumers use: `casehub-agency-core` (the framework-neutral code), `casehub-agency` (its CDI wiring for Quarkus) or `casehub-agency-spring` (Spring Boot auto-configuration), `casehub-agency-summarisation-api` (summarisation SPI, zero external deps), `casehub-agency-agentic-yaml` and `casehub-agency-annotations` (YAML and annotation front ends), `casehub-agency-engine-adapter` (engine integration), and `casehub-agency-speech-api` / `casehub-agency-speech-ws` (avatar speech pipeline). The speech-to-text and text-to-speech SPIs and the sherpa-onnx implementation are not in this repo: they are `casehub-connectors-voice-spi` and `casehub-connectors-voice-sherpa`.
 
 Includes a full agentic orchestration framework with DAG-based execution plans, hybrid (static + LLM) task decomposition, composable routing/aggregation/termination strategies, and a pattern DSL for common multi-agent topologies.
 
@@ -66,6 +66,16 @@ Attestation write-path types and lifecycle observer SPI.
 | `LifecycleAttestationObserver<E>` | interface | `@FunctionalInterface` SPI: `List<AttestationIntent> observe(E event, AttestationContext)`. Domain repos implement per event type. |
 | `AttestationContext` | record | Ambient context for observers: tenancyId, caseId, capabilityTag. |
 
+### `io.casehub.agency.governance.triage`
+
+LLM-backed triage for intelligent failure recovery. When a coordinated execution (playbook, workflow, agent loop) fails after mechanical retry, this handler dispatches the failure context to an LLM that decides whether to retry with modifications or abandon.
+
+| Class | Type | What it does |
+|-------|------|-------------|
+| `LlmTriageHandler` | class | `@ApplicationScoped` `TriageHandler` impl. Serializes `TriageContext` into a structured prompt, invokes an LLM via `StructuredAgentInvoker`, and parses the response into `TriageDecision.Retry(modifications)` or `TriageDecision.Abandon(reason)`. Graceful fallback to `Abandon` on any LLM or parse error. Displaces platform's `NoOpTriageHandler` when agency is on the classpath. |
+
+**Progressive capability:** consumers get intelligent triage by adding `casehub-agency` to their classpath. No configuration needed -- the `@ApplicationScoped` bean displaces the platform's `@DefaultBean` `NoOpTriageHandler` automatically.
+
 ### `io.casehub.agency.deliberation.conversation`
 
 Structured conversation protocol -- reusable infrastructure for multi-agent deliberation channels. Extracted from drafthouse. 27 types covering projection, fold state, rendering, epistemic common ground, and convergence detection.
@@ -74,7 +84,7 @@ Structured conversation protocol -- reusable infrastructure for multi-agent deli
 
 | Class | Type | What it does |
 |-------|------|-------------|
-| `ConversationProtocol` | final class | Protocol constants: meta key names (`ENTRY_TYPE`, `ROLE`, `ROUND`, `PRIORITY`, `SCOPE`, `LOCATION`, `POINT_ID`, `SUB_TASK_ID`, `TASK_TYPE`) and infrastructure entry types (`SUB_TASK_REQUEST`, `SUB_TASK_FINDING`, `SUB_TASK_ERROR`, `MEMO`, `FLAG_HUMAN`, `RESTART_CONTEXT`) and statuses (`STATUS_OPEN`, `STATUS_ESCALATED`). |
+| `ConversationConstants` | final class | Protocol constants: meta key names (`ENTRY_TYPE`, `ROLE`, `ROUND`, `PRIORITY`, `SCOPE`, `LOCATION`, `POINT_ID`, `SUB_TASK_ID`, `TASK_TYPE`) and infrastructure entry types (`SUB_TASK_REQUEST`, `SUB_TASK_FINDING`, `SUB_TASK_ERROR`, `MEMO`, `FLAG_HUMAN`, `RESTART_CONTEXT`) and statuses (`STATUS_OPEN`, `STATUS_ESCALATED`). |
 | `ConversationProjection` | abstract class | Base for conversation-style channel projections. Implements `ChannelProjection<ConversationState>`. Folds channel messages into `ConversationState` by dispatching on metadata entry types. Subclass hooks: `sentinel()`, `isPointInitiator(entryType)`, `statusAfter(entryType)`, `skipEntryTypes()`. |
 | `ConversationFold` | final class | Pure state-transition operations on `ConversationState`. Static methods: `createPoint()`, `respondToPoint()`, `reprioritisePoint()`, `flagHuman()`, `addMemo()`, `requestSubTask()`, `completeSubTask()`, `errorSubTask()`. No I/O, no parsing. |
 | `ConversationRenderer` | class | Renders `ConversationState` into Markdown. Supports topic grouping, epistemic badges, convergence signal display, obligation chains, reaction counts, sub-task findings. Configurable via `ConversationRendererConfig`. |
@@ -185,6 +195,24 @@ ConversationOutcome outcome = orchestrator.converse(triggeringMessage)
     .await().indefinitely();
 ```
 
+### `io.casehub.agency.deliberation.conversation.protocol`
+
+Conversation as a qhorus `ChannelProtocol` -- advisory-based enforcement of turn-taking rules, consecutive-message limits, and convergence thresholds. Uses `DefaultConversationProjection` internally (concrete `ConversationProjection` with general-purpose defaults).
+
+| Class | Type | What it does |
+|-------|------|-------------|
+| `ConversationProtocol` | class | `@ApplicationScoped` `ChannelProtocol` impl. Projection caching per channel, policyOverrides per-call. |
+| `ConversationRules` | final class | Pure, immutable. `defaults()`, `builder()`, `withOverrides(Map)`. Structural rules (non-participant sender) + policy rules (turn-policy, max-consecutive, convergence-threshold). |
+| `DefaultConversationProjection` | class | Concrete `ConversationProjection` -- all non-infrastructure entry types are point initiators. |
+
+**policyOverrides:**
+
+| Key | Values | Default |
+|-----|--------|---------|
+| `conversation.turn-policy` | `round-robin`, `free-form`, `moderated` | `free-form` |
+| `conversation.max-consecutive` | integer | `2` |
+| `conversation.convergence-threshold` | 0.0-1.0 | none |
+
 ### `io.casehub.agency.deliberation.normative`
 
 Generic normative conflict resolution — resolves conflicts between competing norm decisions. When multiple norms (e.g., risk classifiers, policy rules) produce contradictory decisions, a `ConflictResolutionStrategy<T>` determines which one wins.
@@ -227,7 +255,7 @@ Negotiation channel protocol -- reusable `ChannelProjection<NegotiationState>` f
 | `NegotiationState` | record | Immutable state: `proposals` (ordered chain), `parties`, `responses` (per-party to active proposal), `outcome`. |
 | `Proposal` | record | Individual proposal: proposalId, proposer, content, round, createdAt, status. |
 | `Response` | record | Per-party response: party, decision, reason, respondedAt. |
-| `AcceptancePolicy` | interface | `@FunctionalInterface`: `boolean isAccepted(NegotiationState)`. |
+| `AcceptancePolicy` | interface | `boolean isAccepted(NegotiationState)`, `default boolean isImpossible(NegotiationState)` (returns false). Deadlock detection: majority/threshold override `isImpossible()` to detect when acceptance is unreachable. |
 | `UnanimousAcceptance` | record | All non-proposer parties must accept. |
 | `MajorityAcceptance` | record | >50% of non-proposer parties. |
 | `ThresholdAcceptance` | record | At least N acceptances. |
@@ -239,10 +267,10 @@ Negotiation channel protocol -- reusable `ChannelProjection<NegotiationState>` f
 
 | Class | What it does |
 |-------|-------------|
-| `MaxRoundsTermination` | Complete at max rounds. |
+| `MaxRoundsTermination` | Complete after the max round is fully responded to by all non-proposer parties. |
 | `AcceptedTermination` | Complete when outcome == AGREED. |
 | `TerminalOutcomeTermination` | Complete for AGREED, Failed for DEADLOCKED/WITHDRAWN. |
-| `DeadlineTermination` | Complete when latest proposal exceeds deadline. |
+| `DeadlineTermination` | Complete when `clock.instant()` exceeds the configured deadline. Accepts `Clock` for testability (default `Clock.systemUTC()`). |
 | `NegotiationCompositeTermination` | First-non-Continue-wins composition. |
 
 **Consensus Gate pattern** (composition, not a separate type):
@@ -259,6 +287,41 @@ var consensus = new NegotiationProjection(
 // ThresholdAcceptance fires AGREED when 2 voters accept.
 // For unanimous: use UnanimousAcceptance. For majority: MajorityAcceptance.
 ```
+
+### `io.casehub.agency.deliberation.negotiation.protocol`
+
+Negotiation as a qhorus `ChannelProtocol` -- advisory-based enforcement of negotiation rules (max rounds, deadlines, turn order, acceptance policy).
+
+| Class | Type | What it does |
+|-------|------|-------------|
+| `NegotiationProtocol` | class | `@ApplicationScoped` `ChannelProtocol` impl. Projection caching per channel, policyOverrides per-call. |
+| `NegotiationRules` | final class | Pure, immutable. `defaults()`, `builder()`, `withOverrides(Map)`. Structural rules (terminal state, non-participant, orphan accept/reject) + policy rules (max-rounds, deadline, turn-order). |
+
+### `io.casehub.agency.deliberation.judgment.protocol`
+
+Judgment as a qhorus `ChannelProtocol` -- advisory-based enforcement of quorum-based approval gates. Reviewers submit verdicts via DONE (approve) or DECLINE (reject) message types.
+
+| Class | Type | What it does |
+|-------|------|-------------|
+| `JudgmentProtocol` | class | `@ApplicationScoped` `ChannelProtocol` impl. Projection caching per channel, policyOverrides per-call. |
+| `JudgmentRules` | final class | Pure, immutable. `defaults()`, `builder()`, `withOverrides(Map)`. Structural rules (terminal state, non-reviewer verdict) + policy rules (agreement type, min-reviewers, escalation). |
+| `JudgmentProjection` | class | `ChannelProjection<JudgmentState>`. Constructor: `(Set<String> reviewers)` or `(Set<String> reviewers, JudgmentAgreementPolicy)`. DONE → approve, DECLINE → reject. After all reviewers submit, evaluates agreement → APPROVED or REJECTED. ESCALATED is orchestrator-only (via `JudgmentPolicy`). Uses `message.createdAt()` for timestamps. Subject captured from non-reviewer messages only. |
+| `JudgmentAgreementPolicy` | interface | `@FunctionalInterface`: `boolean isAgreed(JudgmentState)`. Projection-level agreement evaluation. |
+| `UnanimousJudgmentAgreement` | record | All reviewers approve. |
+| `MajorityJudgmentAgreement` | record | >50% approve. |
+| `ThresholdJudgmentAgreement` | record | At least N approvals (validates N >= 1). |
+| `JudgmentState` | record | `reviewers`, `verdicts`, `outcome`, `subject`. Methods: `pendingReviewers()`, `hasAllReviewed()`, `approvalCount()`, `rejectionCount()`. |
+| `JudgmentFold` | final class | Pure static transitions: `submitVerdict()`, `approve()`, `reject()`, `escalate()`. |
+| `JudgmentVerdict` | record | `reviewer`, `decision` (APPROVE/REJECT), `reason`, `respondedAt`. |
+| `JudgmentOutcome` | enum | PENDING, APPROVED, REJECTED, ESCALATED. `isTerminal()`. |
+
+**policyOverrides:**
+
+| Key | Values | Default |
+|-----|--------|---------|
+| `judgment.agreement` | `unanimous`, `consensus`, `majority` | `consensus` |
+| `judgment.min-reviewers` | integer | `2` |
+| `judgment.escalation` | `none`, `chain` | `none` |
 
 ### `io.casehub.agency.core`
 
@@ -278,13 +341,13 @@ Compositional agentic orchestration framework -- ten sub-packages implementing f
 
 | Class | Type | What it does |
 |-------|------|-------------|
-| `RoutingStrategy<T>` | interface | SPI: `route(RoutingContext<T>) -> Uni<RoutingDecision>` |
-| `RoutingContext<T>` | record | Context: `task` (String), `candidates` (List<RoutingCandidate>), `state` (T) |
-| `RoutingDecision` | sealed interface | Three outcomes: `Selected(agents, reason)`, `Unresolvable(reason)`, `Escalate(reason)` |
+| `RoutingStrategy<T>` | interface | SPI: `route(RoutingContext<T>) -> RoutingDecision` |
+| `RoutingContext<T>` | record | Context: `task` (String), `candidates` (List<RoutingCandidate>), `state` (T), `iteration` (int — zero-based loop counter for stateless strategies) |
+| `RoutingDecision` | sealed interface | Five outcomes: `Selected(agents, reason)`, `Unresolvable(reason)`, `Escalate(reason)`, `SwarmAssignment(agents, teams, strategy, reason)`, `Done(result)` — `Done` signals the routing strategy considers the task complete (e.g. LLM supervisor) |
 | `Routing` | final class | Factory: `firstMatch(Predicate)`, `roundRobin()`, `sequential()`, `llmSelected(AgentProvider)` |
 | `FirstMatchRouting<T>` | class | Selects first candidate matching a predicate |
-| `RoundRobinRouting<T>` | class | Cycles through candidates via `AtomicInteger` index |
-| `SequentialRouting<T>` | class | Advances in order; returns `Unresolvable` when exhausted |
+| `RoundRobinRouting<T>` | class | Stateless — cycles through candidates using `RoutingContext.iteration()` modulo candidate count |
+| `SequentialRouting<T>` | class | Stateless — advances in order using `RoutingContext.iteration()`; returns `Unresolvable` when exhausted |
 | `LlmSelectedRouting<T>` | class | LLM-driven agent selection via JSON prompt/response. Handles "done" response. |
 | `StageGate` | interface | Stage binding control: `allStagedBindings()`, `activeStagedBindings()` |
 | `StageAwareCandidateSupplier` | class | Filters routing candidates by active staged bindings via a `StageGate`. Implements `Supplier<List<RoutingCandidate>>`. |
@@ -370,7 +433,7 @@ Compositional agentic orchestration framework -- ten sub-packages implementing f
 |-------|------|-------------|
 | `ChannelBinding` | record | Binds a channel to execution: `channelId` (UUID), `semantic` (ChannelSemantic). |
 | `ChannelConfig` | record | Channel setup: `channelManager`, `messageDispatcher`, `semantic`, `protocols`. Factory: `of(channelManager, dispatcher, semantic)`. |
-| `ChannelExecutionStrategy<T>` | sealed interface | Execution strategy for channel-based agent communication. Three variants: `Conversation` (wraps ConversationOrchestrator), `FanIn` (parallel dispatch, sequential collection), `Barrier` (parallel dispatch, barrier sync). |
+| `ChannelExecutionStrategy<T>` | sealed interface | Execution strategy for channel-based agent communication. Three variants: `Conversation` (wraps ConversationOrchestrator), `FanIn` and `Barrier`. Both currently invoke the candidates one after another on the calling thread, dispatching each result to the channel as it arrives, and complete when the last candidate has returned; neither dispatches in parallel. |
 | `ChannelObserver<S>` | class | Supervisor observation API. Implements both `MessageObserver` (qhorus CDI-based dispatch) and `EventSource` (ChoreographedDriver wake-up). Folds channel messages through `ChannelProjection<S>` via `AtomicReference.updateAndGet()`. `currentState()` returns the projected state. `reset()` clears state between executions. `terminateWhen(Predicate<S>)` and `asTermination(Function<S, TerminationDecision>)` create `TerminationCondition<T>` instances that read from the projection. Factory: `of(projection, channelName)`. Builder: `builder(projection).channel(name1).channel(name2).build()` for multi-channel observation. |
 | `ChannelTeardownListener` | class | Cleans up channels on execution completion. |
 
@@ -448,15 +511,15 @@ Layered event summarisation framework -- temporal event accumulation with config
 | `LevelEvent<E>` | record | Typed event at a specific level: `payload`, `timestamp`, `level` |
 | `WindowPolicy` | record | Window boundaries: `maxAge` (ms), `maxCount`. At least one must be positive. Factory methods: `ofCount(int)`, `ofAge(long)`, `of(long, int)`. |
 | `EventAccumulator<E>` | class | Thread-safe event buffer with `collect()`, `shouldEmit()`, `drain()`, `drainIfReady(now)`, `peekBuffer()` (read-only snapshot), `clear()`, `size()`. All methods synchronized. |
-| `EventStreamBus<E>` | class | Predicate-based pub/sub. `subscribe(Predicate, Consumer)`, `publish(LevelEvent)`. `clearSubscriptions()`. Backed by `CopyOnWriteArrayList`. Synchronous dispatch. |
+| `EventStreamBus<E>` | class | Predicate-based pub/sub. `subscribe(Predicate, Consumer)`, `publish(LevelEvent)`. `clearSubscriptions()`. Backed by `CopyOnWriteArrayList`. Synchronous dispatch. Subscriber exceptions are caught and logged — a throwing subscriber does not prevent delivery to remaining subscribers. |
 | `Summariser<IN, OUT>` | @FunctionalInterface | Core contract: `summarise(List<LevelEvent<IN>>) -> CompletionStage<List<OUT>>`. Static: `ofSync(SyncSummariser)`. Inner type: `SyncSummariser<IN, OUT>` (@FunctionalInterface). |
 | `Compactor<E>` | @FunctionalInterface | Pre-processing SPI: `compact(List<LevelEvent<E>>) -> List<LevelEvent<E>>`. Runs between drain and summarise for merge/deduplicate/filter. |
 | `Tickable` | interface | Common `tick(long now)`/`flush()` contract for both `SummarisationRunner` and `KeyedSummarisationRunner`. |
 | `StatefulSummariser<IN, OUT, S>` | interface | Extends `Summariser` with framework-managed state per partition: `summarise(batch, @Nullable previousState) -> SummariseResult<OUT, S>`. |
 | `EmissionPolicy<IN, S>` | @FunctionalInterface | State-aware emission gating: `shouldEmit(buffered, currentState, now)`. Static `anyOf()`/`allOf()` composition. Used via builder API as alternative to `WindowPolicy`. |
-| `StateStore<S>` | interface | Opt-in persistent state: `load(partitionKey)`, `store(partitionKey, state)`. Write-through cache in runners — reads check in-memory cache first, fall back to store. |
+| `StateStore<S>` | interface | Opt-in persistent state: `load(partitionKey)`, `store(partitionKey, state)`, `delete(partitionKey)` (default no-op). Write-through cache in runners — reads check in-memory cache first, fall back to store. `delete()` is called by runner `evictState()` methods. |
 | `OutputProcessor<OUT, S>` | @FunctionalInterface | Post-summarisation processing: `process(outputs, currentState)`. Called after `summarise()`, before output bus publish. |
-| `SummarisationRunner<IN, OUT>` | class | Wires accumulator -> optional compactor -> summariser -> output bus. Tick-driven via `tick(now)`. `flush()` for unconditional drain at shutdown. Implements `Tickable`. Detects `StatefulSummariser` and manages per-partition state. Builder API: `.emissionPolicy()`, `.stateStore()`, `.stateKeyResolver()`, `.outputProcessor()`, `.compactor()`, `.onFailure()`. Legacy `WindowPolicy` constructors unchanged. |
+| `SummarisationRunner<IN, OUT>` | class | Wires accumulator -> optional compactor -> summariser -> output bus. Tick-driven via `tick(now)`. `flush()` for unconditional drain at shutdown. `evictState(partitionKey)` for lifecycle-driven state cleanup (also deletes from `StateStore`). `clear()` clears both accumulator and state. Implements `Tickable`. Detects `StatefulSummariser` and manages per-partition state. Builder API: `.emissionPolicy()`, `.stateStore()`, `.stateKeyResolver()`, `.outputProcessor()`, `.compactor()`, `.onFailure()`. Legacy `WindowPolicy` constructors unchanged. |
 | `KeyedAccumulator<K, E>` | class | Groups events by key, emits each group on completion predicate or stale timeout. `collect()`, `drain(now)`, `drainAll()`, `keyExtractor()`. |
 | `KeyedSummarisationRunner<K, IN, OUT>` | class | Grouped variant: per-key summarisation with independent failure recovery. `collect()`, `tick(now)`, `flush()`, `evictState(K)`. Implements `Tickable`. Detects `StatefulSummariser` and manages per-key state via `ConcurrentHashMap`. Builder API: `.stateStore()`, `.outputProcessor()`, `.compactor()`, `.onFailure()`. |
 | `ContentSummariser<T, R>` | @FunctionalInterface | Higher-level SPI: `summarise(List<T>, @Nullable R previous) -> CompletionStage<R>`. Generified result type. `asSummariser()` bridges to `StatefulSummariser<T, R, R>`. |
@@ -494,22 +557,39 @@ Affordance grounding -- per-entity observation rendering for LLM agents.
 | `ResolutionTier` | enum | Rendering fidelity: `FULL`, `REDUCED`, `SUMMARY`. Used by `AnnotatedSection` for capability-driven observation filtering. |
 | `AnnotatedSection` | record | Wraps `ObservationSection` with capability metadata: `requiredTags` (Set), `resolutionAlternatives` (Map<ResolutionTier, ObservationSection>), `interpretiveFrame` (nullable String). Implements `ObservationSection`. |
 | `ObservationFilter` | interface | `@FunctionalInterface` SPI: `List<ObservationSection> filter(List<ObservationSection>, Set<String> agentTags)`. Pipeline stage for filtering/transforming observation sections. |
-| `ObservationPipeline` | class | Ordered `ObservationFilter` composition. `apply(sections, agentTags)` runs all stages, then unwraps `AnnotatedSection` to base `ObservationSection`. |
+| `ObservationPipeline` | class | Ordered `ObservationFilter` composition. `apply(sections, agentTags)` runs all stages, then unwraps `AnnotatedSection` to base `ObservationSection`. Fail-closed: `AnnotatedSection` instances with non-empty `requiredTags` that were not processed by any filter stage are dropped (not unwrapped). |
 | `PerceptionFilter` | class | Built-in `ObservationFilter`: visibility gating (drop sections whose `requiredTags` don't intersect `agentTags`) + resolution fallback (degrade to lower `ResolutionTier` on partial match). |
 
 ### `io.casehub.agency.core.yaml` (module: `casehub-agency-agentic-yaml`)
 
 YAML surface for agentic orchestration patterns — makes all 8 pattern topologies YAML-expressible via typed spec records, strategy registries, and a pattern compiler.
 
+The avatar speech types in the same package (`AvatarDefinition`, `TtsSpec`, `SttSpec`, `AvatarCompiler`, `CompiledAvatar`, `AvatarRecorder`, `AvatarConfigBean`, `AvatarConfigResource`, …) live in the separate module `casehub-agency-avatar-yaml`, which has no dependency on `casehub-agency` / `agency-core`. `casehub-agency-agentic-yaml` depends on it, so existing consumers are unaffected; speech-only apps (e.g. via `speech-deployment`) can depend on `casehub-agency-avatar-yaml` alone.
+
 | Class | Type | What it does |
 |-------|------|-------------|
-| `PatternSpec` | sealed interface | 8 topology subtypes (Supervisor, Debate, Loop, Parallel, Voting, Conditional, Sequence, Htn) with shared concern fields (routing, termination, aggregation, activation, decomposition, failurePolicy, agents, judgment). Jackson `@JsonTypeInfo` discriminated. |
+| `PatternDefinition` | sealed interface | 9 topology subtypes (Supervisor, Debate, Loop, Parallel, Voting, Conditional, Sequence, Htn, Swarm) with shared concern fields (routing, termination, aggregation, activation, decomposition, failurePolicy, agents, judgment). Jackson `@JsonTypeInfo` discriminated. Swarm adds: `experience` (replay config), `coordinationModel`, `invocationPolicy`, `preFilterThreshold`. |
 | `RoutingSpec` | sealed interface | 5 subtypes: FirstMatch (with optional guard expression), RoundRobin, Sequential, LlmSelected, SelectAll |
 | `TerminationSpec` | sealed interface | 9 subtypes: MaxIterations, GoalReached, JudgeConvergence, AllAgreed, Supervisor, Contested, Convergence, SinglePass, AgentCount |
 | `AggregationSpec` | sealed interface | 4 subtypes: PassThrough, CollectAll, MajorityVote, Auction |
-| `AgentRefSpec` | sealed interface | 5 subtypes: Worker, Channel, Human, External, Composed (recursive — holds nested `PatternSpec`) |
+| `AgentRefSpec` | sealed interface | 5 subtypes: Worker, Channel, Human, External, Composed (recursive — holds nested `PatternDefinition`) |
 | `PatternCompiler` | class | `compile(PatternSpec) → ExecutionModel<T>`. Resolves spec records to live runtime objects via registries. Applies pattern-specific defaults. |
+| `PatternDefinitionMapper` | class | Static `map(PatternDefinition) → PatternModel`. Maps all 9 YAML variants, 5 agent types, all strategy specs, and governance fields to canonical model records. |
 | `AgencySchemaGenerator` | class | `generate(Class<?>) → JsonNode`. Produces JSON Schema from spec record sealed hierarchies via victools with Jackson-aligned discriminator names. |
+
+### Canonical Pattern Model (`agency-core`)
+
+All front ends (YAML, annotations, Java DSL) compile to a shared `PatternModel` hierarchy, which is then compiled to `ExecutionModel` via `PatternModelCompiler`. This eliminates per-front-end compilation bugs and guarantees structural equality: `mapper.map(yamlDef).equals(PatternModels.debate().build())`.
+
+| Class | Type | What it does |
+|-------|------|-------------|
+| `PatternModel` | sealed interface | 9 record variants (Supervisor, Debate, Loop, Parallel, Voting, Conditional, Sequence, Htn, Swarm), each wrapping `SharedPatternConfig`. Framework-neutral — no Jackson, no CDI annotations. |
+| `SharedPatternConfig` | record | 12 nullable fields shared by all patterns: name, description, routing, termination, aggregation, activation, decomposition, failurePolicy, task, agents, judgment, governance. |
+| `AgentModel` | sealed interface | 5 record variants (Worker, Channel, Human, External, Composed). Declarative agent references resolved at execution time via `AgentResolver`. |
+| `PatternModels` | class | Declarative builder DSL: `PatternModels.debate().agents(...).judge(...).maxRounds(5).build()`. Type-specific builders for each pattern. |
+| `PatternModelCompiler` | class | `compile(PatternModel, AgentResolver) → ExecutionModel`. Single compilation path from canonical model to runtime model. Applies pattern-type defaults for routing, termination, and aggregation. |
+| `PatternModelValidator` | class | `validate(PatternModel) → List<ValidationError>`. Structural validation (required fields, positive params) and optional resolution validation via `AgentResolver`. |
+| `AgentResolver` | `@FunctionalInterface` | `AgentRef resolve(AgentModel agent)`. Bridges declarative agents to runtime refs. |
 
 **Quick start — declare a pattern in YAML:**
 ```yaml
@@ -526,13 +606,79 @@ agents:
     name: reviewer
 ```
 
-**Compile to ExecutionModel:**
+**Compile to ExecutionModel (via canonical model):**
 ```java
 var mapper = new ObjectMapper(new YAMLFactory());
-var spec = mapper.readValue(yaml, PatternSpec.class);
-var compiler = new PatternCompiler(expressionEngine);
-ExecutionModel<?> model = compiler.compile(spec);
+var def = mapper.readValue(yaml, PatternDefinition.class);
+PatternModel model = PatternDefinitionMapper.map(def);
+var compiler = new PatternModelCompiler(agentProvider);
+ExecutionModel<?> em = compiler.compile(model, agentResolver);
 ```
+
+**Or build from Java DSL:**
+```java
+PatternModel model = PatternModels.debate()
+    .agents(AgentModel.worker("analyst"), AgentModel.worker("reviewer"))
+    .judge(AgentModel.worker("arbiter"))
+    .maxRounds(5)
+    .build();
+ExecutionModel<?> em = new PatternModelCompiler(null).compile(model, resolver);
+```
+
+**Or declare via annotations (auto-discovered by the Quarkus deployment extension):**
+```java
+interface IncidentTriage {
+    @Supervisor(maxIterations = 15)
+    @OversightGate(MyClassifier.class)
+    String triage(
+            @Agent(name = "triage", systemPrompt = "Triage the incident") AgentRef triageAgent,
+            @Agent(name = "forensics", systemPrompt = "Analyse root cause") AgentRef forensicsAgent,
+            String incidentReport);
+}
+```
+The annotation deployment extension scans the Jandex index at build time, compiles each annotated method to `PatternModel` via `PatternDescriptorMapper`, and registers the resulting `ExecutionModel` as a named `@Singleton` synthetic bean. Governance annotations (`@OversightGate`, `@TrustRouted`, `@CbrRouted`, `@Attestation`) are validated in a separate build step.
+
+### Pipeline Composition (avatar-yaml)
+
+The `pipeline:` section in `avatar.yaml` lets you compose text-processing steps at three insertion points in the speech pipeline. Steps implement `TextFilter` from `connectors-voice-spi` and are resolved by name via `TextFilterRegistry`.
+
+**Insertion points:**
+
+| Point | Granularity | What steps see |
+|-------|-------------|----------------|
+| `post-stt` | Per-turn | Full STT transcription text |
+| `post-llm` | Per-sentence | One sentence at a time (streaming) |
+| `post-segmenter` | Per-segment | Individual segment text before TTS |
+
+**YAML example — partial pipeline (coexists with `cleanup:`):**
+```yaml
+cleanup:
+  max-destructiveness: 3    # drives default post-stt chain
+
+pipeline:
+  post-llm:
+    - name: profanity-filter
+      config:
+        dictionary: custom-words
+  post-segmenter:
+    - name: emphasis-marker
+```
+
+When `pipeline:` is absent, the compiler uses `cleanup.max-destructiveness` to build the default post-STT chain (backward compatible). Each insertion point in `pipeline:` overrides only that position — undeclared positions use defaults.
+
+**Registering custom filters:**
+
+Custom steps implement `TextFilter` and are registered in a `TextFilterRegistry`:
+
+```java
+var registry = new TextFilterRegistry();
+registry.register("profanity-filter", config -> new ProfanityFilter(
+    (String) config.get("dictionary")));
+```
+
+Built-in filters (`filler-removal`, `casing`, `punctuation`, `grammar`) are pre-registered by `AvatarCompiler`.
+
+**Key types:** `SpeechPipelineSpec`, `StepSpec` (spec records), `SpeechPipelineCompiler` (compilation), `CompiledSpeechPipeline` (runtime — three `FilterChain` instances), `FilterChain` (ordered text filter composition that preserves YAML insertion order), `TextFilterRegistry`/`TextFilterFactory` (name-based discovery).
 
 ### `io.casehub.agency.perception.narrative`
 
@@ -555,75 +701,175 @@ Decision narrative pipeline -- transforms platform decision signals into human-r
 | `AbstractNarrativeSignalStrategy` | abstract class | Base class: `emit(DecisionSignal)` publishes to `EventStreamBus`, `onCaseClose(caseId)` evicts pipeline state. |
 | `DecisionNarrativePipeline` | @ApplicationScoped | Factory: wires L1→L2 via `EventStreamBus`. `signalBus()`, `narrativeBus()`, `tick(now)`, `evictCaseState(caseId)`. |
 
+### `io.casehub.agency.stigmergy.llm`
+
+LLM-driven stigmergy interpretation — event-driven LLM layer that sits alongside the engine's tick loop (not inside it). Composes existing summarisation primitives (`ContentSummariser`, `SummarisationRunner`, `EventStreamBus`) via named templates. Agents use LLM reasoning to interpret full environment state and dispatch observations to pattern-matched handlers.
+
+| Class | Type | What it does |
+|-------|------|-------------|
+| `LlmObservation` | record | LLM-facing observation: `patternId`, `confidence`, `evidence`, `derivedFrom`, `details`, `reasoning`. Defensive copies, validation. |
+| `LlmObservationResponse` | record | LLM JSON response wrapper: `List<LlmObservation>` |
+| `LlmRecommendation` | record | LLM-facing action recommendation: `actionType`, `parameters`, `justifyingPatternIds`, `confidence`, `reasoning` |
+| `LlmActionResponse` | record | LLM JSON response wrapper: `List<LlmRecommendation>` |
+| `LlmInvocationPolicy` | record | Caller-supplied latency thresholds: `expectedDuration`, `warnAfter`, `errorAfter`. Factory: `of()` |
+| `RecommendedAction` | record | Wraps engine `RuleAction` with `justifyingPatternIds` and `confidence` for causal attribution |
+| `LlmObservationResult` | record | Engine-facing observation batch result: parallel `observations` (engine) + `rawObservations` (LLM), batch metadata, `InvocationMetadata` |
+| `ActionResult` | record | Engine-facing action result: `recommendedActions`, `confidence`, `reasoning`, `InvocationMetadata` |
+| `InterpretationResult` | record | Combined observation + action result |
+| `EnvironmentWriter` | interface (SPI) | Engine write-back: `storeObservations()`, `depositSignal()`, `writeContext()` |
+| `ObservationHandler` | @FunctionalInterface | Pattern-matched handler: `handle(Observation, LlmObservation, ObservationHandlerContext)` |
+| `ObservationHandlerContext` | final class | Handler dispatch context: `depositSignal()`, `writeContext()`, `storeObservation()` (accumulated), package-private `flushObservations()` |
+| `ObservationDispatcher` | final class | Builder: `on(patternId)`, `onDerived()`, `onUnhandled()`. `dispatch()` topologically sorts by `derivedFrom`, routes to handlers by precedence, flushes observations. Cycle detection with fallback. |
+| `EnvironmentWriteBackHandlers` | final class | Convenience handlers: `depositSignal(prefix)`, `storeObservation()`, `all()` |
+| `ChangeGatedEmissionPolicy<E>` | final class | `EmissionPolicy` that gates on watched-key changes. Prefix matching (`risk.*`) and exact matching. Composes with delegate policy. Optional `maxBufferSize` forces emission when the buffer exceeds the bound. |
+| `InFlightGate<E, R>` | final class | Concurrency guard: `summariser()` wraps `ContentSummariser`, `gating()` wraps `EmissionPolicy`. Suppresses emission while previous call in-flight. |
+| `LlmResponseConverter` | final class | Static: `toObservations(LlmObservationResponse)`, `toRecommendedActions(LlmActionResponse)`. Converts LLM JSON to engine types. Drops unknown/invalid entries with warnings. |
+| `LlmSummarisers` | final class | Factory: `observation()`, `combined()`, `action()` templates producing `ContentSummariser` implementations. `combined()` parses both observations and actions via `LlmCombinedResponse`. Graceful degradation on parse/agent errors. |
+| `InterpretationBuilder<E>` | final class | Fluent builder: `create()`, `actionPrompt()`, `contextSupplier()`, `observationOnly()`, `combined()` |
+
 ### `io.casehub.agency.speech` (module: `casehub-agency-speech-api`)
 
-Speech pipeline SPIs — provider-agnostic interfaces for audio, prompt assembly, and avatar cognition. Zero foundation dependencies.
+Agency-side speech types — prompt assembly, the avatar cognition bridge, and the performance vocabulary. The audio SPIs (`SpeechToText`, `TextToSpeech`, `TranscriptionResult`, `SynthesisResult`, `PhonemeTiming`, `PhonemeAligner`, `LipSyncEnricher`) are in `casehub-connectors-voice-spi`, package `io.casehub.connectors.voice.spi`; this module depends on it.
 
 | Class | Type | What it does |
 |-------|------|-------------|
-| `SpeechToTextService` | interface | `transcribe(Path audioFile, TranscriptionOptions) → TranscriptionResult` |
-| `TextToSpeechService` | interface | `synthesise(String text, SynthesisOptions) → SynthesisResult` |
-| `TranscriptionResult` | record | `text`, `language`, `origin` |
-| `SynthesisResult` | record | `audioData` (byte[]), `audioFormat`, `phonemes` (List<PhonemeTiming>) |
-| `PhonemeTiming` | record | `phoneme`, `startMs`, `endMs` — for downstream lip-sync |
-| `SpeechPromptAssembler` | @FunctionalInterface | `assemble(userMessage, history) → AssembledPrompt`. Prompt assembly SPI for speech sessions. |
-| `AssembledPrompt` | record | `systemPrompt`, `userPrompt`, optional `model` override |
+| `SpeechPromptAssembler` | @FunctionalInterface | `assemble(userMessage, history) → AssembledPrompt` (eidos-api). Prompt assembly SPI for speech sessions. |
 | `ConversationTurn` | record | `role`, `content` — conversation history entry |
-| `PromptContext` | record | `agentId`, `tenantId`, `@Nullable subjectId` — per-turn context for PromptSections |
-| `PromptSection` | @FunctionalInterface | `@Nullable contribute(PromptContext)`. Reads orchestrator cached state, returns formatted text section or null. |
-| `AvatarCognition` | interface | Composition root — `wrapAssembler()`, `initialize()`, `tick()`, `evaluateProactive()`, `recordInteraction()`. speech-ws injects via `Instance<AvatarCognition>`. |
+| `AvatarCognition` | interface | Extends `CognitiveLifecycle` (cognition-api) with speech-specific `wrapAssembler()`. speech-ws injects via `Instance<AvatarCognition>`. Cognitive lifecycle methods (`initialize`, `tick`, `evaluateProactive`, `recordInteraction`, `promptSections`) inherited from `CognitiveLifecycle`. |
+| `Affect`, `MoodEntry`, `GestureEntry`, `PerformanceVocabulary` | types | Mood and gesture vocabulary the avatar can perform |
+| `CorrectionHooks`, `TtsModelRegistry` | types | Correction hooks (a response listener and a vocabulary hint supplier) and the map of named TTS models |
 
-### `io.casehub.agency.core.social.prompt` (module: `casehub-agency`)
+### `io.casehub.agency.speech.ws` (module: `casehub-agency-speech-ws`)
 
-Social cognition speech integration — wires all social cognition orchestrators + attention mediator into the speech pipeline via the `AvatarCognition` SPI.
+The avatar WebSocket endpoint, `/ws/avatar`, and `GET /api/avatar/voices`. Depending on this module exposes both in your application. It exposes nothing else: the `/diag` endpoint that used to ship here makes a paid LLM call per request and now lives in `speech-demo`.
+
+#### Securing `/ws/avatar`
+
+A connection to `/ws/avatar` can spend LLM tokens, drive the speech services and enrol speakers, so decide who may open one.
+
+**Authenticating connections.** Supply a `SpeechConnectionGuard` bean. The endpoint calls it with the handshake before it builds a session; a denied connection is closed with code 1008 and reaches nothing.
+
+```java
+@ApplicationScoped
+public class SessionCookieGuard implements SpeechConnectionGuard {
+
+    @Inject SessionStore sessions;
+
+    @Override
+    public Decision check(ConnectionRequest request) {
+        String cookie = request.header("Cookie");      // header lookup ignores case
+        return sessions.isValid(cookie)
+                ? Decision.allow()
+                : Decision.deny("no valid session");   // logged on the server, never sent to the client
+    }
+}
+```
+
+`ConnectionRequest` carries the request `path()`, the raw `query()` string and the handshake `headers()`. A guard that throws is treated as a refusal. Browsers cannot set an `Authorization` header on a WebSocket handshake, so browser clients usually authenticate with a session cookie or a short-lived token in the query string.
+
+**The default is not authentication.** With no guard bean, `SameOriginConnectionGuard` is used. It refuses a browser handshake whose `Origin` is neither the `Host` that served the socket nor listed in `casehub.avatar.allowed-origins`. That stops another site's page from driving the avatar through a visitor's browser. It lets through any request without an `Origin` header, which means any non-browser client. It compares host and port only, not scheme, and it does not defend against DNS rebinding, where a hostile page's own hostname is made to resolve to your server. If the endpoint is reachable by clients you do not trust, supply a guard.
+
+Exactly one guard bean is expected. If two are present the endpoint refuses every connection instead of quietly using the default.
+
+Quarkus's own `HttpUpgradeCheck` beans and Quarkus Security annotations also apply to the endpoint and reject before the upgrade; they can be used alongside a guard.
+
+**Limits on what a client may ask for.**
+
+| Property | Default | Effect |
+|----------|---------|--------|
+| `casehub.avatar.allowed-origins` | unset | Extra browser origins the default guard accepts, for example `https://console.example.com`. Needed when a proxy rewrites `Host`, or the page is served from another origin. Ignored when you supply your own guard. |
+| `casehub.avatar.allowed-llm-models` | unset | Models a client may select with `llmModel` on `start` and `text` messages. Unset means a client cannot select a model: every turn uses the server's configured one. A lone `*` lets a client select any model; it is meant for local demos where the model set varies by machine, not for deployed applications. |
+| `casehub.avatar.min-sample-rate` | `8000` | Lowest capture sample rate, in Hz, accepted on `start`. |
+| `casehub.avatar.max-sample-rate` | `48000` | Highest capture sample rate, in Hz, accepted on `start`. |
+
+A `start` or `text` message that breaks a limit is answered with an `error` message and has no other effect: no speech-to-text stream is opened and no LLM call is made. It is not silently corrected. An empty `llmModel` means none was chosen and is always accepted. **Upgrading:** a client that sends a model name gets an error until that model is listed in `casehub.avatar.allowed-llm-models`. The bundled `avatar-component.mjs` sends the model selected in its picker, so an application that uses its picker must list those models.
+
+A speaker name sent with `speakerIdentify` must be 1 to 64 letters, digits, spaces or `. ' -`, starting with a letter or digit. The name is stored in the application-wide `SpeakerRegistry` and written into the system prompt, so line breaks, markup and anything that could open or close a section of the prompt are refused. The rule bounds what a name can do; it does not stop a short sentence of plain words being offered as a name, and it does not stop one client enrolling a voice under a name another speaker already uses. Applications that need either guarantee should authenticate connections and decide who may enrol.
+
+**Failed opens.** If setting up the session fails, the client receives an `error` message and the socket is closed with code 1011. The cause is logged on the server and not sent.
+
+**The performance vocabulary.** `META-INF/resources/animations/avatar-performance.json` may omit any of its `clips`, `gestures` and `moods` sections; a missing section is empty. A gesture without a `tag` or a mood without a `name` is an error that names the entry (`gestures[3] has no 'tag'`), and connections are refused until the file is fixed.
+
+### `io.casehub.agency.social.cognition` (module: `casehub-agency`)
+
+Cognition bridge — adapts neocortex `CognitionCore` to the speech pipeline's `AvatarCognition` SPI. All prompt sections, orchestrators, and config defaults now live in `casehub-neocortex-cognition` (`io.casehub.neocortex.cognition.prompt`).
 
 | Class | Type | What it does |
 |-------|------|-------------|
-| `SocialAvatarCognition` | @ApplicationScoped | `AvatarCognition` implementation. Wires MoodOrchestrator, DriveOrchestrator, MentalModelOrchestrator, UserModelOrchestrator, StrategyLearningOrchestrator, NarrativeOrchestrator (optional), GoalProposalOrchestrator (optional), InnerLifeOrchestrator (optional). Constructs PromptSections, handles signal recording and proactive evaluation. |
-| `SocialPromptAssembler` | class | Wraps a base `SpeechPromptAssembler`, appends all `PromptSection` contributions to the system prompt. Fault-tolerant — a failing section is logged and skipped. |
-| `ProactiveSpeechSupport` | class | Encapsulates `InnerLifeOrchestrator` integration for proactive initiation. Returns content from `InnerLifeTick.Initiated` or null from `Silent`. |
-| `MoodPromptSection` | PromptSection | PAD emotional state with natural-language interpretation (positive/negative/energetic/calm/confident/submissive). |
-| `DrivePromptSection` | PromptSection | Motivational state via `CognitiveObservationSections.motivationalStateSection()`. |
-| `PersonalityPromptSection` | PromptSection | Session-static personality traits from `AgentDescriptor.disposition()`. |
-| `MentalModelPromptSection` | PromptSection | BDI Theory of Mind — beliefs, desires, intentions with confidence filtering. Subject-scoped. |
-| `UserModelPromptSection` | PromptSection | Per-subject user profile — familiarity, relationship stage, preferences. Subject-scoped. |
-| `StrategyPromptSection` | PromptSection | Learned interaction strategies via `StrategyProfile.toPromptSection()`. |
-| `NarrativePromptSection` | PromptSection | Self-narrative via `CognitiveObservationSections`. Optional (requires NarrativeOrchestrator). |
-| `EmergentGoalPromptSection` | PromptSection | Autonomous drive-generated goal proposals. Optional (requires GoalProposalOrchestrator). |
-| `AttentionPromptSection` | PromptSection | Renders neocortex attention signals (URGENCY_SPIKE, DECAY_DETECTED, GOAL_RECOGNIZED, etc.) when `CognitiveAttentionMediator` drains a briefing during `CognitionCore.tick()`. Automatic — appears when attention signals are present, absent when queue is empty. |
+| `CognitionAvatarAdapter` | class | `AvatarCognition` implementation. Delegates `promptSections()` to `CognitionCore`, wraps `SpeechPromptAssembler` with cognitive prompt enrichment via `CognitionRenderContext`. Integrates optional `CognitiveGoalOrchestrator` and `CognitiveEvolutionAdapter`. |
+
+#### `io.casehub.agency.social.cognition.evolution`
+
+Cognitive evolution ticker — wires the engine's `EvolutionTicker` into the cognitive agent's tick cycle. CURIOSITY drive modulates tick frequency; circuit breaker state feeds PAD mood signals.
+
+| Class | Type | What it does |
+|-------|------|-------------|
+| `CognitiveEvolutionAdapter` | class | Composition root: queries `DriveOrchestrator` for CURIOSITY intensity, applies frequency modulation, calls `EvolutionTickBridge.tick()`, feeds circuit breaker signals to `MoodOrchestrator`. |
+| `EvolutionTickBridge` | @FunctionalInterface | SPI: `TickTrace tick()`. Consumer binds `EvolutionTicker.tick()` at construction. |
+| `CognitiveEvolutionConfig` | record | `curiosityFloor` (0.3), `curiosityFullEngage` (0.7), `circuitBreakerMoodEnabled` (true). `alwaysTick()` factory for testing. |
+| `CircuitBreakerMoodMapper` | class | Maps `TickTrace` circuit breaker gate to `MoodSignal.DirectShift`. Tracks previous blocked state for recovery detection. |
 
 **Quick start — avatar cognition:**
 ```java
-// Consumer adds agency as compile dep + Jandex indexing:
-// quarkus.index-dependency.casehub-agency.group-id=io.casehub
-// quarkus.index-dependency.casehub-agency.artifact-id=casehub-agency
+// All prompt sections and cognitive orchestrators come from
+// casehub-neocortex-cognition (provided dep in agency).
+// Agency provides CognitionAvatarAdapter as the AvatarCognition bridge.
 //
-// Configure in application.properties:
-// casehub.avatar.agent-id=my-avatar
-// casehub.avatar.tenant-id=my-tenant
-//
-// SocialAvatarCognition is auto-discovered via CDI.
 // speech-ws injects Instance<AvatarCognition> and wraps the base assembler.
+// CognitionCore is built via CognitivePipelineBuilder (neocortex).
 ```
 
-### `io.casehub.agency.speech.sherpa` (module: `casehub-agency-speech-sherpa`)
+### Speech implementation (connectors repo)
 
-Default speech implementation via sherpa-onnx FFM/Panama (JDK 22+). Optional — consumers that only need the SPI depend on `casehub-agency-speech-api`.
+The sherpa-onnx implementation of the speech SPIs is `casehub-connectors-voice-sherpa`, package `io.casehub.connectors.voice.sherpa`, in the connectors repo. The SPIs it implements (`SpeechToText`, `TextToSpeech`, `PhonemeAligner`, `LipSyncEnricher` and the rest) are `casehub-connectors-voice-spi`. See the connectors consumer guide.
 
-| Class | Type | What it does |
-|-------|------|-------------|
-| `SherpaOnnxSpeechToText` | class | Whisper-based STT via FFM downcalls to sherpa-onnx offline recognizer |
-| `SherpaOnnxTextToSpeech` | class | VITS/Piper-based TTS via FFM downcalls to sherpa-onnx offline TTS |
-| `SherpaConfig` | record | `modelDir`, `numThreads`, `provider` (cpu/coreml/cuda) |
+### Protocol Playbooks (module: `casehub-agency`)
 
-**Quick start:**
-```java
-var config = SherpaConfig.defaults(Path.of("/path/to/models"));
-var stt = new SherpaOnnxSpeechToText(config);
-TranscriptionResult result = stt.transcribe(audioFile, TranscriptionOptions.defaults());
-```
+Standard playbook YAML files expressing qhorus built-in channel protocols. These are normal playbooks -- same format, same compiler, same executor -- that happen to evaluate channel dispatch events and emit advisories. They use counters for exact commitment tracking and guards for threshold enforcement.
+
+**Location:** `agency-core/src/main/resources/playbook-templates/`
+
+**Available playbooks:**
+
+| Playbook | Source Protocol | Mechanism |
+|----------|---------------|-----------|
+| `request-response.playbook.yaml` | `RequestResponseProtocol` (qhorus) | Counter tracks open queries, warns at threshold |
+| `task-completion.playbook.yaml` | `TaskCompletionProtocol` (qhorus) | Counter tracks open commands, warns at threshold + obligor check |
+| `contribution-required.playbook.yaml` | `ContributionRequiredProtocol` (qhorus) | Counter tracks consecutive messages from same sender, resets on sender change |
+| `round-robin.playbook.yaml` | `RoundRobinProtocol` (qhorus) | State tracks last participant sender, warns when rotation order violated |
+
+**Playbook structure:**
+
+Each protocol playbook is a multi-document YAML file:
+
+- **Front-matter** (`playbook: "1.0"`, `name`) -- standard playbook envelope
+- **`metadata` section** -- declares the playbook's role and pre-initializes resources:
+  - `type: protocol` -- enables registry search, validation, and conformance checks
+  - `config` -- configurable parameters with defaults and `policyOverrides` keys for per-channel customisation
+  - `rules` -- concise specification of when advisories fire
+- **Body** -- event-driven loop using `from:` + `loop: continuous`, `match` on event type, `counter-add`/`counter-get`/`counter-set` for tracking, `state-set` for sender tracking, `when` guards for threshold checks, advisory emission
+
+**Creating a custom protocol:**
+
+1. Copy a playbook to your project
+2. Change the `name` in front-matter
+3. Modify the event matching, counter logic, and advisory emission
+4. Adjust `metadata.config` for your thresholds
+5. Update `metadata.rules` to document the new behaviour
+
+**Current status:**
+
+Protocol playbooks execute as `ChannelProtocol` implementations via the playbook executor bridge (qhorus#497). The playbook primitives (counters, guards, pattern matching) are validated and working.
 
 ## Key Integration Patterns
+
+**Behaviour to rely on:**
+
+- **Judgment rejection is bounded by termination.** When a `JudgmentPhase` rejects an iteration, the driver retries only while the pattern's `TerminationCondition` returns `Continue`. Once termination says stop, the run ends as `ExecutionResult.Failed` carrying the judge's feedback; rejected work is never reported as `Completed`. A pattern that allows a single iteration therefore fails on its first rejection, so give a judged pattern enough iterations to retry.
+- **Runner failures always reach `onFailure`.** `SummarisationRunner` and `KeyedSummarisationRunner` hand the batch to `onFailure` whether the summariser returns a failed stage or throws on the calling thread (as any `Summariser.ofSync` summariser does), and likewise when a compactor throws. The handler receives the compacted batch if compaction succeeded, otherwise the events as drained. In the keyed runner one failing group does not stop the others.
+- **`SummarisationRunner` summarises per tenant.** A drained batch that mixes `tenancyId` values is split by tenant before compaction, state lookup and publication, so a summariser may be invoked more than once per tick and a custom `stateKeyResolver` sees one tenant's events at a time. Windowing is still shared: the count and age triggers run over all tenants' events together.
+- **Undecodable WebSocket messages are answered, not fatal.** `SpeechSession.handleClientMessage(String)` decodes and dispatches one client text frame. Malformed JSON, an unknown `type`, a server-only type or a JSON `null` gets an `error` message and the session stays open.
+- **`MemberCompletions`** (`orchestration.loop`) reads the `member-completed` observations of a decision loop as `AgentResult`s, accepting either an `AgentResult` or the engine's `SwarmCoordinationEvent.MemberCompleted`. Use it rather than casting the observation value.
 
 **Summarisation Pattern A** (SummarisationRunner pipeline): sync heuristics, microsecond latency. Wire accumulator -> optional compactor -> summariser -> output bus. Use `flush()` at shutdown for unconditional drain. Builder API available for opt-in SPIs: `SummarisationRunner.builder(summariser, bus, level).emissionPolicy(...).stateStore(...).outputProcessor(...).build()`.
 
@@ -641,33 +887,28 @@ TranscriptionResult result = stt.transcribe(audioFile, TranscriptionOptions.defa
 
 **Observation pipeline**: `ObservationAccumulator` -> `TieredObservationRenderer` for demand-driven agent context. `PartitionedObservationService` for multi-observer scenarios.
 
-**Pattern DSL**: `Patterns.supervisor().agents(a, b, c).task("route claim").execute(state)` for quick multi-agent setups. HTN pattern via `Patterns.htn().rootTask(compound(...)).execute(state)`.
+**Pattern DSL**: `Patterns.supervisor().agents(a, b, c).task("route claim").execute(state)` for quick multi-agent setups. HTN pattern via `Patterns.htn().rootTask(compound(...)).execute(state)`. Swarm pattern via `Patterns.swarm().agentProvider(provider).experienceConfig(config).build()` — LLM-driven team formation with experience replay, collective reasoning, and adaptive coordination.
+
+**Multi-swarm coordination**: `MultiSwarmTopology.builder().registry(registry).weightedScoring(0.5, 0.6).consistencyChecker(new DomainConsistencyChecker()).build()` — coordinates across multiple swarm instances via a tiered protocol: L0 rule-based signal routing (`CoordinationBus`), L1 relevance scoring (`RelevanceScorer`/`EscalationGate`), and L2 AGM belief revision conflict detection (`BeliefSet<SwarmConclusion>`). Two scoring strategies: `.weightedScoring()` (default, with online learning) or `.bjtScoring()` (Bayesian junction tree, models conditional independence effects). Both are generalised -- no per-domain training needed. The four input features (capability overlap, domain match, signal strength, history) are structural properties of the inter-swarm relationship, not domain knowledge. Optional L3 LLM mediation via `agentProvider()`. YAML surface via `TopologySpec.MultiSwarm`.
+
+**Consistency checker convention**: `DomainConsistencyChecker` detects contradictions via structural negation in `entity:state` format (e.g. `"node-7:healthy"` vs `"node-7:degraded"`). Domains using different conclusion formats should implement their own `ConsistencyChecker<SwarmConclusion>` and pass it to `.consistencyChecker()` on the builder.
 
 ## Configuration
 
-No runtime configuration -- agency is a pure library, not a Quarkus extension. All configuration happens via code (SPI implementations, CDI beans).
+Agency includes four Quarkus deployment extensions (`annotations-deployment`, `agentic-yaml-deployment`, `summarisation-yaml-deployment`, `speech-deployment`) with `quarkus-extension.properties`. Each extension registers a `FeatureBuildItem` and discovers resources automatically at build time. The annotation extension scans the Jandex index for `@Supervisor`, `@Debate`, `@Voting` etc. and compiles them to `ExecutionModel` synthetic beans via `PatternModelCompiler`.
 
-**CDI indexing:** agency does not include a Jandex index. Consumers that need agency's CDI beans (routing strategies, channel summarisers) must opt in:
+**CDI indexing:** `casehub-agency` is Jandex-indexed — Quarkus discovers `AgencyBeans` producers automatically. `casehub-agency-core` is NOT indexed (framework-neutral). Consumers that need agency-core's CDI beans must opt in:
 ```properties
-quarkus.index-dependency.casehub-agency.group-id=io.casehub
-quarkus.index-dependency.casehub-agency.artifact-id=casehub-agency
+quarkus.index-dependency.casehub-agency-core.group-id=io.casehub
+quarkus.index-dependency.casehub-agency-core.artifact-id=casehub-agency-core
 ```
 Consumers that only use agency's pure types (records, sealed interfaces, plain classes) need no configuration.
 
-**Social cognition config defaults:** All social cognition config types (`DriveConfig`, `MoodConfig`, `PersonalityEvolutionConfig`, `InnerLifeConfig`, `MentalModelConfig`, `UserModelConfig`, `StrategyLearningConfig`, `NarrativeConfig`, `GoalProposalConfig`, `GoalEscalationConfig`, `NormDetectionConfig`) and `EventStreamBus<DecisionSignal>` have `@DefaultBean` producers via `SocialCognitionDefaultBeans`. Consumers with agency on their classpath get safe defaults automatically — no config required to use social cognition features. Override any config by providing your own `@ApplicationScoped` bean for that type.
+**CDI ambiguity:** `AgencyBeans` and `EngineAdapterBeans` fail fast on ambiguous CDI resolution. If a consumer provides a bean that clashes with an `@DefaultBean` producer, the deployment fails immediately with `IllegalStateException` naming the ambiguous type. Use `@DefaultBean` or explicit qualifiers to resolve.
 
-**Situational context SPIs:** Three `@FunctionalInterface` SPIs let consumers adapt CognitionCore to their domain:
-- `SubjectResolver` — determines which subjects are contextually relevant (replaces `Set<String> activeSubjects` parameter on `CognitionCore.tick()`)
-- `InteractionMapper` — maps domain events to `CognitiveImpact` records that control all 4 orchestrator channels (userModel, mood, BDI extraction, strategy)
-- `NormFilter` — filters detected `SocialNorm`s by situational context before prompt rendering
+**Spring overrides:** `AgencyAutoConfiguration` keys `@ConditionalOnMissingBean` on SPI interfaces (e.g. `CbrOutcomeWeights.class`), not concrete default types. Consumer beans that implement the SPI interface override the default without ambiguity.
 
-All three have `@DefaultBean` passthrough producers. Override by providing your own `@ApplicationScoped` bean. `CognitiveImpact.fromText(description)` is the common-case factory for simple text interactions.
-
-**CognitionCore prompt sections:** `CognitionCore.promptSections()` includes `PersonalityPromptSection` (from `AgentDescriptor.disposition()`) and `ConstraintPromptSection` (from `AgentDescriptor.constraints()`) when available, plus `AttentionPromptSection` when neocortex attention signals are present. These are populated after the first `tick()` call.
-
-**Attention signals:** `CognitiveAttentionMediator` (`@ApplicationScoped`) observes `CognitiveAttentionRequired` CDI events from neocortex and queues `AttentionBriefing`s per-principal. During `CognitionCore.tick()`, the queue is drained and the briefing is rendered as an `AttentionPromptSection`. When attention signals are present, disabled sections that are relevant to the signals are force-included (e.g., an URGENCY_SPIKE signal forces the goals section even when `goalsEnabled=false`). The mediator is optional — when absent, no attention processing occurs. Disable attention processing via `CognitionConfig.with("attention", false)` (the queue is still drained to prevent growth, but the briefing is discarded).
-
-**External goal registration:** `GoalProposalOrchestrator.registerGoals(agentId, tenantId, goals)` lets consumers inject character-specific goals alongside drive-derived proposals. Registered goals appear in `currentProposals()` and render via `EmergentGoalPromptSection`.
+**Social cognition:** Config types, prompt sections, default bean producers, situational context SPIs (`SubjectResolver`, `InteractionMapper`, `NormFilter`), `CognitiveAttentionMediator`, and `GoalProposalOrchestrator` now live in `casehub-neocortex-cognition`. Agency retains only the `CognitionAvatarAdapter` bridge (see `io.casehub.agency.social.cognition` above) and the cognitive evolution ticker.
 
 **Payload normalization:** `CloudEventIngestionAdapter` accepts an optional `Function<E, E>` normalizer (5th constructor parameter) applied after deserialization before publishing. Use when mixed CloudEvent types have different map shapes to ensure all expected keys are present.
 
