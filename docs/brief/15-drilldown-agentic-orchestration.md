@@ -267,7 +267,7 @@ as persistent, pooled resources.
 
 | Module | Provides | Key types |
 |--------|----------|-----------|
-| `qhorus-api` | Speech act model | 10 message types, `Commitment`, `Channel`, `Space` |
+| `qhorus-api` | Speech act model | 11 message types (incl. PROPOSE, JUDGMENT), `Commitment`, `Channel`, `Space` |
 | `qhorus-core` | Dispatch pipeline | 12-step gate pipeline, `DispatchGateChain` |
 | `qhorus-protocol` | Protocol enforcement | `ProtocolEvaluator`, advisory/blocking/quarantine modes |
 | `qhorus-watchdog` | Coordination monitoring | 11 `WatchdogCondition` types |

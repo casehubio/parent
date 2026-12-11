@@ -1,13 +1,13 @@
 # Drill-Down: The Shared Foundation
 
-*178 modules of homogeneous primitives — the reason everything else
+*260 modules of homogeneous primitives — the reason everything else
 composes without integration glue.*
 
 ---
 
 ## Architecture Overview
 
-The platform repo contains 178 modules organised into 14 capability
+The platform repo contains 260 modules organised into 14+ capability
 areas. Every module follows a consistent pattern: a `-core` artifact
 with framework-neutral POJOs, a Quarkus wiring module with CDI
 producers and `@DefaultBean` displacement, and a Spring

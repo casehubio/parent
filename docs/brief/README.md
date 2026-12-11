@@ -39,7 +39,7 @@ overview SVGs.
 | 5 | [Accountability & Governance](05-accountability-governance.md) | Merkle ledger, trust scoring, watchdogs, compliance |
 | 6 | [Convergence & Situational Awareness](06-convergence-situational-awareness.md) | Desired-state reconciliation, ganglion evaluation |
 | 7 | [Agent Identity & Cognition](07-agent-identity-cognition.md) | Structured identity, vocabulary matching, cognitive architecture |
-| 8 | [The Shared Foundation](08-shared-foundation.md) | 178 modules, tenancy, simulation, fleet management |
+| 8 | [The Shared Foundation](08-shared-foundation.md) | 260 modules, tenancy, simulation, fleet management |
 | 9 | [The Application Surface](09-application-surface.md) | Pages framework, domain components, playbook engine |
 
 **Appendix:** [YAML Walkthrough](01-yaml-walkthrough.md) — annotated

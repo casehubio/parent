@@ -59,7 +59,7 @@ trigger new cases. The platform is self-correcting.
 
 ### Breadth of Homogeneous Consistency
 
-500+ modules across the foundation, every one sharing the same CDI
+800+ modules across 31 repos in the foundation, every one sharing the same CDI
 (Contexts and Dependency Injection) model, event system, type safety,
 tenancy model, and audit trail.
 Capabilities compose without integration glue. This isn't bolted-together
@@ -139,7 +139,7 @@ outlasts any model generation.
 
 ### 5. Enterprise Depth, YAML Simplicity
 
-500+ modules of enterprise Java underneath. Domain experts see YAML.
+800+ modules of enterprise Java underneath. Domain experts see YAML.
 Agentic patterns — supervisor, debate, voting, HTN decomposition — are
 declared as building blocks, not custom code. Hybrid execution controls
 blend orchestration and choreography for coordination and collaboration.
@@ -202,7 +202,7 @@ mapping. No lost context.
 
 Real CaseHub YAML for each lifecycle stage. Domain experts declare
 cases, agents, routing, reconciliation, and situation awareness in one
-language — 500+ modules of enterprise Java underneath, invisible to the
+language — 800+ modules of enterprise Java underneath, invisible to the
 person writing the YAML. See the
 [YAML Walkthrough](01-yaml-walkthrough.md) for annotated examples.
 

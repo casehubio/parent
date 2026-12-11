@@ -409,5 +409,5 @@ and 18 profiles. Contract test suites. Dual-framework support
 
 ---
 
-*Next: [The Shared Foundation](08-shared-foundation.md) — 178 modules
+*Next: [The Shared Foundation](08-shared-foundation.md) — 260 modules
 of homogeneous consistency underneath everything.*
