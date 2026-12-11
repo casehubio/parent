@@ -47,6 +47,13 @@ the interface and every implementation found across the platform.
 | eidos-core | `NoOpAgentGraphStore` |
 | graph | `JpaAgentGraphStore` |
 
+## AgentIdentityOverlay
+
+| Repo | Implementation |
+|------|---------------|
+| cognitive-eidos | `LivedPersonalityOverlay` |
+| runtime | `DispositionOverlayAdapter` |
+
 ## AgentRegistry
 
 | Repo | Implementation |
@@ -282,6 +289,13 @@ the interface and every implementation found across the platform.
 | summarisation | `VerbatimContentSummariser` |
 | summarisation-api | `VerbatimContentSummariser` |
 
+## CoordinationResultStore
+
+| Repo | Implementation |
+|------|---------------|
+| eidos-core | `NoOpCoordinationResultStore` |
+| persistence-memory | `InMemoryCoordinationResultStore` |
+
 ## CorpusReader
 
 | Repo | Implementation |
@@ -333,6 +347,13 @@ the interface and every implementation found across the platform.
 | persistence-memory | `InMemoryCrossTenantWatchdogStore` |
 | runtime | `JpaCrossTenantWatchdogStore` |
 
+## CrossTenantWorkItemStore
+
+| Repo | Implementation |
+|------|---------------|
+| persistence-mongodb-core | `MongoCrossTenantWorkItemStoreCore` |
+| runtime | `JpaCrossTenantWorkItemStore` |
+
 ## CursorStore
 
 | Repo | Implementation |
@@ -373,6 +394,13 @@ the interface and every implementation found across the platform.
 | persistence-memory | `InMemoryDeliveryCursorStore` |
 | runtime | `JpaDeliveryCursorStore` |
 
+## DetectedRoleSignalStore
+
+| Repo | Implementation |
+|------|---------------|
+| eidos-core | `NoOpDetectedRoleSignalStore` |
+| persistence-memory | `InMemoryDetectedRoleSignalStore` |
+
 ## DeviceProvider
 
 | Repo | Implementation |
@@ -411,6 +439,13 @@ the interface and every implementation found across the platform.
 | persistence-memory | `InMemoryDispositionSignalStore` |
 | runtime | `JpaDispositionSignalStore` |
 
+## DiversityAssessmentSource
+
+| Repo | Implementation |
+|------|---------------|
+| eidos-core | `NoOpDiversityAssessmentSource` |
+| persistence-memory | `InMemoryDiversityAssessmentSource` |
+
 ## EmbeddingIngestor
 
 | Repo | Implementation |
@@ -432,6 +467,13 @@ the interface and every implementation found across the platform.
 |------|---------------|
 | agency-core | `SwarmEventSource` |
 | desiredstate | `IoTEventSource` |
+
+## EvidenceDiversityAssessor
+
+| Repo | Implementation |
+|------|---------------|
+| eidos-core | `NoOpEvidenceDiversityAssessor` |
+| org-runtime | `DefaultEvidenceDiversityAssessor` |
 
 ## ExclusionPolicy
 
@@ -619,6 +661,20 @@ the interface and every implementation found across the platform.
 | rag-cache | `CachingMultiModalEmbedder` |
 | rag-core | `SeparateModelEmbedder` |
 
+## OrgAwareDispatch
+
+| Repo | Implementation |
+|------|---------------|
+| eidos-core | `NoOpOrgAwareDispatch` |
+| org-runtime | `DefaultOrgAwareDispatch` |
+
+## PromptAssembler
+
+| Repo | Implementation |
+|------|---------------|
+| eidos-core | `DefaultPromptAssembler` |
+| runtime | `CdiPromptAssembler` |
+
 ## QueryExpander
 
 | Repo | Implementation |
@@ -665,6 +721,27 @@ the interface and every implementation found across the platform.
 |------|---------------|
 | rag-testing | `InMemoryRetrievalTracker` |
 | rag-tracking-core | `SqliteRetrievalTracker` |
+
+## RoleHealth
+
+| Repo | Implementation |
+|------|---------------|
+| eidos-core | `NoOpRoleHealth` |
+| runtime | `DefaultRoleHealth` |
+
+## RoleHoldCycleStore
+
+| Repo | Implementation |
+|------|---------------|
+| eidos-core | `NoOpRoleHoldCycleStore` |
+| persistence-memory | `InMemoryRoleHoldCycleStore` |
+
+## RoleTransitionAdvisor
+
+| Repo | Implementation |
+|------|---------------|
+| eidos-core | `NoOpRoleTransitionAdvisor` |
+| runtime | `DefaultRoleTransitionAdvisor` |
 
 ## RoutingSignalProvider
 
@@ -758,6 +835,13 @@ the interface and every implementation found across the platform.
 | persistence-memory | `InMemoryTopicStore` |
 | runtime | `JpaTopicStore` |
 
+## TrustObservabilityCollector
+
+| Repo | Implementation |
+|------|---------------|
+| eidos-core | `NoOpTrustObservabilityCollector` |
+| persistence-memory | `InMemoryTrustObservabilityCollector` |
+
 ## TrustScoreSource
 
 | Repo | Implementation |
@@ -792,6 +876,13 @@ the interface and every implementation found across the platform.
 | persistence-memory | `InMemoryWatchdogStore` |
 | runtime | `JpaWatchdogStore` |
 
+## WorkItemApi
+
+| Repo | Implementation |
+|------|---------------|
+| rest | `DefaultWorkItemApi` |
+| runtime-core | `WorkItemApiSupport` |
+
 ## WorkItemObserver
 
 | Repo | Implementation |
@@ -799,6 +890,22 @@ the interface and every implementation found across the platform.
 | qhorus | `QhorusCompensationAdapter` |
 | qhorus | `QhorusWorkItemLifecycleAdapter` |
 | webapp | `WorkItemOutcomeRecorder` |
+
+## WorkItemOperations
+
+| Repo | Implementation |
+|------|---------------|
+| federation | `FederationProxyService` |
+| runtime | `WorkItemService` |
+
+## WorkItemStore
+
+| Repo | Implementation |
+|------|---------------|
+| federation | `FederationGuardStore` |
+| persistence-memory | `InMemoryWorkItemStore` |
+| persistence-mongodb-core | `MongoWorkItemStoreCore` |
+| runtime | `JpaWorkItemStore` |
 
 ## WorkerExecutionGuard
 
