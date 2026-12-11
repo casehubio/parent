@@ -1,6 +1,6 @@
 # The Shared Foundation
 
-*500+ modules, one model. Breadth of consistency that doesn't exist elsewhere.*
+*800+ modules across 31 repos, one model. Breadth of consistency that doesn't exist elsewhere.*
 
 ---
 
@@ -394,7 +394,7 @@ duplicated between frameworks.
 ### Breadth of Consistency
 
 The single most unusual property of CaseHub is its internal
-consistency at scale. 500+ modules — identity, orchestration,
+consistency at scale. 800+ modules across 31 repos — identity, orchestration,
 communications, reconciliation, UI — all sharing one CDI model, one
 event system, one type hierarchy, one tenancy model, one audit trail.
 
