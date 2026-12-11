@@ -15,7 +15,7 @@ integrate with each other; they are already integrated by
 construction.
 
 This is not a service mesh or an API gateway sitting between separate
-systems. It is a single, coherent Java platform where 178 shared
+systems. It is a single, coherent Java platform where 260 shared
 service modules provide the primitives that every capability area
 builds on. When a new capability is added, it immediately plugs into
 the notification pipeline, the ACL system, the audit trail, the
@@ -301,11 +301,52 @@ domain reports in parallel.
 - 4 MCP modules (GraphQL generator APT, REST generator Maven plugin,
   Spring variants)
 
+### Registration & User Management
+
+Complete user lifecycle management — registration, invitation,
+password credentials, email verification, and account recovery.
+12+ modules providing the identity onboarding surface that most
+platforms bolt on as a third-party dependency.
+
+- **Invitation flow** — admin-initiated invitations with token-based
+  acceptance and automatic role assignment
+- **Password credentials** — argon2id hashing, strength validation,
+  credential rotation policies
+- **Email verification** — templated verification emails with
+  configurable expiry and retry
+- **User store SPI** — JPA, in-memory, and Spring JPA backends with
+  contract test suites
+
+### Coordination Primitives
+
+Distributed coordination building blocks for multi-node deployments:
+barrier synchronisation, leader election patterns, and distributed
+lock SPIs. Used internally by the fleet manager (leader election for
+pool ownership) and the qhorus cluster module (quorum enforcement).
+
+### Schema Generation
+
+Compile-time schema generation from annotated Java types. Produces
+JSON Schema, TypeScript interfaces, and YAML structure definitions
+from the same source model. Used by the YAML DSL (engine),
+desiredstate (TypeScript surface), and the MCP tool generator.
+
+### Playbook Compiler
+
+YAML playbook compilation pipeline — parses step definitions,
+validates against the step shape registry, resolves variable
+references, and produces executable playbook instances. The compiler
+is framework-neutral (in `-core`); Quarkus and Spring wiring modules
+provide CDI/Spring integration.
+
 ### Document Signing
 
 EU DSS 6.2 PAdES and CAdES document signing with per-tenant
 keystores, certificate lifecycle management, and PDF/A-2b archival
 generation. Production-grade compliance — not toy crypto.
+
+- **PKCS#11 support** — hardware security module integration for
+  key protection in high-assurance deployments
 
 - **Signing formats** — PAdES embedded (signed PDF), CAdES detached
   (signed any-format) with signature verification
@@ -429,7 +470,7 @@ operator.
 
 | Component | Modules | Source files | Highlights |
 |-----------|---------|-------------|------------|
-| Platform services | 178 | 1,821 Java | Identity, expressions, notifications, ACL, agents, simulation, callbacks, MCP, signing, streams, preferences |
+| Platform services | 260 | 2,500+ Java | Identity, expressions, notifications, ACL, agents, simulation, callbacks, MCP, signing, streams, preferences, registration, coordination, schema generation, playbook compiler |
 | Connector SPIs | 29 | — | 5 platform SPIs, 6 outbound + 8 inbound connectors, 14+ MCP tools |
 | IoT devices | 12 | 50+ (webapp) | 11 typed devices, 7 ganglia, 4 case types, 4 CBR schemas |
 | LLM Fleet Management | 4 | 164 Java + 12 Lit | 43-class fleet package, 3 scaling policies, ops bridge |

@@ -259,6 +259,77 @@ become permanent graph entries that inform future reasoning.
 This completes the three-tier memory model: raw events → episodic
 memory → structured knowledge.
 
+### Import Quality Gates
+
+Automated quality enforcement for knowledge ingestion. Before data
+enters the knowledge graph or RAG corpus, it passes through a
+multi-stage validation pipeline:
+
+- **Gap report generation** — identifies missing entities, incomplete
+  relationships, and orphaned nodes before they pollute the graph
+- **Dangling edge detection** — finds references to entities that
+  don't exist, preventing broken traversal paths
+- **Schema validation** — advisory checks against expected structure
+  without rejecting novel properties
+- Quality gates are configurable per-domain — clinical import rules
+  differ from AML import rules
+
+### Cold-Start Seeding
+
+Bootstrap a knowledge base from scratch using extraction scripts
+rather than waiting for organic agent interaction to populate it.
+Extraction pipelines parse structured sources (documents, databases,
+APIs) into knowledge graph entities and CBR case stores. The seeded
+knowledge base provides immediate retrieval capability for new
+deployments without a learning curve.
+
+### Memory Deduplication
+
+Automated detection and merging of duplicate memory entries across
+agents and tenants. Dedup runs as a background consolidation phase —
+cosine similarity identifies candidates, merge rules preserve the
+highest-confidence version, and audit entries record what was
+merged and why.
+
+### Cognitive Architecture
+
+A biologically-inspired framework for agent cognition that goes
+beyond stateless prompt engineering:
+
+- **Goal cognition** — 5-phase lifecycle (formation, commitment,
+  planning, execution, evaluation) giving agents persistent
+  goal-directed behaviour across conversation turns
+- **OCC emotions** — appraisal-based emotional model (Ortony, Clore
+  & Collins) that modulates agent behaviour. Agents experience
+  satisfaction, disappointment, hope, and fear as weighted signals
+  that influence decision-making
+- **Progressive attention** — salience-driven attention allocation
+  that determines what an agent focuses on. High-salience events
+  capture attention; low-salience events are processed in background
+- **Personality calibration** — Big Five personality dimensions
+  influence cognitive processing. An agent with high conscientiousness
+  spends more time on verification; one with high openness explores
+  more creative solutions
+
+### LangChain4j Enterprise Extensions
+
+`casehub-langchain4j` (30 modules) bridges CaseHub capabilities into
+the LangChain4j ecosystem. This is not a wrapper — it adds enterprise
+concerns that LangChain4j doesn't provide:
+
+- **CBR memory** — LangChain4j memory backed by CaseHub's typed
+  CBR case store. Conversations aren't just stored — they're indexed
+  by typed features and retrievable by similarity
+- **Simulation framework** — deterministic LLM testing without API
+  calls. Record production conversations, replay them in tests with
+  the same corpus strategies used by the platform simulation framework
+- **Template system** — rendering pipeline with schema validation,
+  adaptive registry (templates self-update based on usage patterns),
+  and variable injection from CaseHub's preference management
+- **Dual-framework support** — Quarkus CDI and Spring Boot
+  auto-configuration wiring. Same business logic, two deployment
+  targets
+
 ### Cognitive Schema Flywheel
 
 A self-reinforcing loop: schema discovery → pattern recognition →
@@ -308,7 +379,9 @@ rule base requires manual maintenance.
 | Case-Based Reasoning | 7 + shared | 7 feature types, 9 field types, DTW + edit distance, 164 contract tests |
 | Agent Memory | 17 | 7 storage backends, GDPR erasure, salience ordering |
 | Knowledge Graph | 8 | Dynamic type system, PAD emotions, derived edges, 72 contract tests |
-| **Total** | **~50 modules** | Part of neocortex's 61-module reactor |
+| Cognitive Architecture | 10+ | Goal cognition (5 phases), OCC emotions, progressive attention, personality calibration |
+| LangChain4j Extensions | 30 | CBR memory, simulation, templates, dual Quarkus + Spring |
+| **Total** | **~110 modules** | Part of neocortex's 113-module reactor + 30-module casehub-langchain4j |
 
 All subsystems share: CDI decorator chains, tenant scoping, config-
 driven feature gating, `@DefaultBean` + `@Alternative` test isolation,
