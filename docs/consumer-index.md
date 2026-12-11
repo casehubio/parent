@@ -51,7 +51,7 @@ Key types: `LedgerEntry`, `LedgerAttestation`, `TrustGateService`, `LedgerAppend
 
 **Neocortex** — ONNX inference (NLI, classification, reranking, SPLADE), RAG pipelines (3-leg hybrid search), CBR (typed features, trend detection, plan adaptation), agent memory SPI
 → [repos/casehub-neocortex/consumer-guide.md](repos/casehub-neocortex/consumer-guide.md)
-Key types: `InferenceModel`, `CaseRetriever`, `EmbeddingIngestor`, `CaseMemoryStore`, `CbrCaseMemoryStore`
+Key types: `InferenceModel`, `CaseRetriever`, `EmbeddingIngestor`, `CaseMemoryStore`, `CbrFeatureExtractor`
 
 ---
 
@@ -87,7 +87,7 @@ Key types: `Connector`, `InboundConnector`, `ConnectorDiscovery`, `ChatPlatform`
 
 **Workers** — 7 transport backends (HTTP, Camel, MCP Streamable HTTP, K8s Job, GitHub Actions, Script, Scenario), unified fault pipeline with transport-specific classification, async completion with callback security, tenant-aware capability resolution, K8s restart recovery
 → [repos/casehub-workers/consumer-guide.md](repos/casehub-workers/consumer-guide.md)
-Key types: `WorkerRuntime`, `EndpointResolver`, `ExecutionManager`, `FaultEventHandler`, `AsyncCompletionRegistry`
+Key types: `WorkerRuntime`, `HttpEndpointResolver`, `WorkerExecutionManager`, `WorkerFaultHandler`, `AsyncWorkerCompletionRegistry`
 
 **OpenClaw** — CaseHub ↔ OpenClaw bridge, @McpDomain (18 operations across 5 domains, tri-channel: REST + GraphQL + MCP), structural completion signaling (ADR-0004), cross-channel context intelligence, crash-safe oversight gates
 → [repos/casehub-openclaw/consumer-guide.md](repos/casehub-openclaw/consumer-guide.md)
@@ -103,6 +103,10 @@ Key types: `DeviceRegistry`, `DeviceProvider`, `DeviceCommand`, `StateChangeEven
 
 **Chat App** — chat workbench application (qhorus UI + H2 backend)
 → [repos/casehub-chat-app/consumer-guide.md](repos/casehub-chat-app/consumer-guide.md)
+
+**LangChain4j Integration** — CaseHub LangChain4j extensions: CBR memory, simulation, template system (rendering, schema, adaptive registry), dual-framework (Quarkus + Spring)
+→ [repos/casehub-langchain4j/consumer-guide.md](repos/casehub-langchain4j/consumer-guide.md)
+Key types: `CbrMemoryStore`, `SimulationContext`, `TemplateRenderer`, `AdaptiveTemplateRegistry`
 
 ---
 

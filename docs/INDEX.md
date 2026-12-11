@@ -7,6 +7,7 @@
 
 | Audience | Start here | What you'll find |
 |----------|-----------|-----------------|
+| **New to CaseHub** — understand the whole platform | [Platform Brief](PLATFORM-BRIEF.md) | Complete capability catalog, architecture, how pieces fit together |
 | **App builder** — consuming platform capabilities | [Consumer Index](consumer-index.md) | Modules to depend on, APIs, SPIs to implement, configuration, quick start |
 | **Capability lookup** — find a specific capability | [Capability Index](capabilities.md) | Cross-repo capability-to-chunk routing for precise RAG retrieval |
 | **Platform builder** — modifying platform internals | [Contributor Index](contributor-index.md) | Architecture, internal SPIs, module structure, extension points |

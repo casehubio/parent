@@ -101,7 +101,7 @@ Null `caseId` is valid (strategy consulted before case exists).
 
 ## Message Ledger
 
-`MessageLedgerEntry extends LedgerEntry` in `casehub-qhorus` records all 9 speech-act types in the tamper-evident ledger.
+`MessageLedgerEntry extends LedgerEntry` in `casehub-qhorus` records all 11 speech-act types in the tamper-evident ledger.
 
 Every agent interaction is recorded with:
 - `actorId` — sender

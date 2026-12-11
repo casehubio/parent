@@ -101,6 +101,11 @@ RasEngine, SituationEvaluator (two-phase), 5 ganglion types (incl. SituationWatc
 → [repos/casehub-iot/contributor-guide.md](repos/casehub-iot/contributor-guide.md)
 12 modules · depends on: platform-api, ras-api · depended on by: ops, life
 
+### LangChain4j Integration (AI framework bridge)
+30 modules: CBR memory, simulation framework, template system (rendering, schema, adaptive registry), Spring + Quarkus wiring
+→ [repos/casehub-langchain4j/contributor-guide.md](repos/casehub-langchain4j/contributor-guide.md)
+30 modules · depends on: platform-api, neocortex-api · depended on by: eidos
+
 ---
 
 ## Application Tier — domain showcases

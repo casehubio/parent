@@ -13,7 +13,7 @@
 
 **Do not add trust scoring to `casehub-work` or `casehub-engine`.** Trust lives in casehub-ledger and is surfaced via CDI routing events (`TrustScoreRoutingPublisher`). Consumers observe those events — they never compute trust themselves.
 
-**Do not duplicate notification infrastructure.** `casehub-connectors` owns Slack/Teams/SMS/email. `casehub-work-notifications` must delegate here.
+**Do not duplicate notification infrastructure.** `casehub-connectors` owns Slack/Teams/SMS/email. Platform notification delivery delegates here.
 
 **Do not implement Qhorus channel semantics in `claudony`.** Claudony embeds Qhorus and adds SPI implementations. It must not re-implement channel, message, or commitment logic. Implementing `ChannelBackend` or `MessageObserver` SPIs from `casehub-qhorus-api` is not re-implementation — it is correct SPI usage.
 
@@ -29,9 +29,9 @@
 
 **Do not add domain logic to foundation repos.** If the capability requires knowledge of software development, clinical trials, or financial crime, it belongs in an application repo.
 
-**Do not implement CBR retrieval logic in application repos.** Case similarity matching belongs in `casehub-neocortex` via the `CaseRetriever` SPI. Application repos provide domain-specific feature vectors (what fields describe a case) and similarity thresholds; the retrieval mechanism itself must not be re-implemented per domain. See [`docs/CBR-CAPABILITY.md`](../CBR-CAPABILITY.md).
+**Do not implement CBR retrieval logic in application repos.** Case similarity matching belongs in `casehub-neocortex` via the `CaseRetriever` SPI. Application repos provide domain-specific feature vectors (what fields describe a case) and similarity thresholds; the retrieval mechanism itself must not be re-implemented per domain. See [CBR](cbr.md).
 
-**Do not implement implementation-selection trust routing in application repos.** When multiple `TaskDefinition` implementations compete for the same capability, routing between them is a `casehub-engine` concern (`ImplementationRoutingStrategy` — gap, to be filed). Application-layer workarounds (`canActivate()` gating via a selector bean) are temporary and must migrate to the engine SPI once it exists. See [`docs/CBR-CAPABILITY.md`](../CBR-CAPABILITY.md) §Reuse.
+**Do not implement implementation-selection trust routing in application repos.** When multiple `TaskDefinition` implementations compete for the same capability, routing between them is a `casehub-engine` concern (`ImplementationRoutingStrategy` — gap, to be filed). Application-layer workarounds (`canActivate()` gating via a selector bean) are temporary and must migrate to the engine SPI once it exists. See [CBR](cbr.md) §Reuse.
 
 **Do not re-implement CapabilityHealth probe semantics in casehub-engine.** Engine calls `CapabilityHealth.probe()` via the `casehub-eidos-api` SPI contract from `WorkOrchestrator`. Engine provides a `NoOpCapabilityHealth @DefaultBean` for deployments without eidos — that is the full extent of engine's responsibility. Do not add `AgentDescriptor`, vocabulary, or epistemic domain logic to engine types. `Worker` carries an optional `AgentDescriptor` field for probe dispatch only — not for identity, registry, or vocabulary operations.
 

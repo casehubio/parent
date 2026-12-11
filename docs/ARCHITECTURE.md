@@ -90,7 +90,7 @@ The engine is where the domain model lives and where the most complexity is conc
 
 ### Integration — Adapter + CQRS-lite
 
-`claudony`, `casehub-flow`
+`claudony`, `casehub-work/flow`
 
 The integration tier connects the foundation and orchestration layers to external consumers (browser clients, REST callers, AI agents).
 
