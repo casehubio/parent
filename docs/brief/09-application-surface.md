@@ -24,10 +24,11 @@ list tasks; it shows SLA countdown, delegation chains, M-of-N quorum
 progress, and approval gates with evidence attachments.
 
 Two repos compose to deliver this:
-- **Pages** (28 TypeScript packages + 17 Java modules) — the web
+- **Pages** (37 TypeScript packages + 25 Java modules) — the web
   component framework, data pipeline, push infrastructure, playbook
-  engine, graph editor, and design token system
-- **Blocks UI** (60 Lit web components across 9 packages) — the
+  engine, graph editor, design token system, auth framework, and
+  E2E testing harness
+- **Mosaic** (60 Lit web components across 10 packages) — the
   domain-specific components that render case management, trust,
   communication, agent identity, and operational state
 
@@ -38,8 +39,9 @@ Two repos compose to deliver this:
 ### Web Component Framework
 
 The Pages framework provides the infrastructure that all CaseHub web
-applications share. 28 TypeScript packages covering data pipelines,
-event systems, forms, tables, primitives, and component hosting.
+applications share. 37 TypeScript packages covering data pipelines,
+event systems, forms, tables, primitives, component hosting,
+authentication, and E2E testing.
 
 The data pipeline architecture is distinctive: YAML-declared dashboards
 connect to typed DataSources through a resolution pipeline.
@@ -55,7 +57,7 @@ sources — one consistent framework across the entire platform.
 
 ### Domain Components Library
 
-60 Lit web components across 9 packages, each rendering a specific
+60 Lit web components across 10 packages, each rendering a specific
 aspect of the platform's domain model:
 
 | Package | Components | What it renders |
@@ -240,19 +242,22 @@ Three capabilities have no competitor equivalent:
 
 ## How Deep It Goes
 
-**Pages:** 28 TypeScript packages and 17 Java backend modules.
-661 TypeScript source files, 137 Java source files. 15 chart types.
-14 DataSource implementations. 45+ Zod component schemas for LSP
-intelligence. Full LSP server with IntelliJ plugin for IDE-assisted
-YAML authoring.
+**Pages:** 37 TypeScript packages and 25 Java backend modules.
+15 chart types. 14+ DataSource implementations. 45+ Zod component
+schemas for LSP intelligence. Full LSP server with IntelliJ plugin
+for IDE-assisted YAML authoring. pages-auth package for
+authentication flows. E2E Playwright test suite for visual
+regression testing. Step orchestration primitives (barrier, signal,
+quorum, correlation) in the yaml-core layer.
 
-**Blocks UI:** 60 Lit web components across 9 packages. 479
-non-test TypeScript source files, 217 test files. Every component
-has SSE push support for live updates. Three consumption tiers
-(standalone, panel-hosted, inline) across all components.
+**Mosaic:** 60 Lit web components across 10 packages. Auth UI
+migrated to pages for foundation-level reuse. Action card components
+for structured decision presentation. Every component has SSE push
+support for live updates. Three consumption tiers (standalone,
+panel-hosted, inline) across all components.
 
-**Combined:** the Application Surface spans approximately 1,350
-source files across 45 packages — a standalone product by any
+**Combined:** the Application Surface spans approximately 1,500+
+source files across 47+ packages — a standalone product by any
 measure.
 
 ---

@@ -1,6 +1,6 @@
 # The Application Portfolio
 
-*Six domain applications — one platform, same CDI model, same YAML
+*Nine domain applications — one platform, same CDI model, same YAML
 surface, same accountability.*
 
 ---
@@ -315,9 +315,129 @@ existing IoT architecture.
 
 ---
 
+## QuarkMind — Multi-Game AI Platform
+
+### What It Is
+
+Multi-game AI platform proving the CaseHub harness pattern at
+millisecond game-loop granularity outside regulated domains. Started
+as a StarCraft II bot, it has expanded into a multi-game proving
+ground with 8 modules across 6 game environments. The original SC2
+agent uses Bayesian networks, Drools CEP, and CaseHub orchestration
+to play competitive StarCraft II — the same planning, trust, and
+CBR infrastructure that handles clinical trials and AML investigations,
+running at real-time game speed.
+
+### Capabilities
+
+- **quarkmind-sc2** — StarCraft II game AI with 58 strategy archetypes,
+  pattern classifier, phase-adaptive dominance, Drools CEP enemy
+  classifier, coaching pipeline, ONNX binary detection
+- **quarkmind-ville** — multi-agent society simulation (3 sub-modules:
+  protocol, server, agent) with agent autonomy and social dynamics
+- **quarkmind-minecraft** — Minecraft integration for spatial reasoning
+  and construction tasks
+- **quarkmind-evennia** — MUD/text-based game integration for
+  narrative-driven agent scenarios
+- **quarkmind-sonaria** — creature ecosystem simulation with
+  evolutionary dynamics
+- **quarkmind-godot-mcp** — Godot engine MCP bridge for 3D game
+  environments
+- **quarkmind-chat** — conversational game AI for agent dialogue
+  and negotiation
+- **quarkmind-core** — shared infrastructure across all game platforms
+
+### What's Interesting
+
+QuarkMind is the most demanding stress test of the platform's
+real-time capabilities. Where AML and clinical applications measure
+SLA in hours or days, QuarkMind measures response time in
+milliseconds. The same blackboard architecture that manages
+multi-site clinical trials coordinates StarCraft II build orders.
+The expansion to 6 game platforms proves the harness pattern
+generalises beyond its original domain — the same agent
+orchestration, trust scoring, and CBR learning that handles
+regulated investigations works for real-time game AI, text-based
+narrative, 3D environments, and social simulations.
+
+---
+
+## Drafthouse — Multi-Agent Document Review
+
+### What It Is
+
+MCP-driven document review and multi-participant LLM debate platform.
+Multiple LLM agents act as reviewers with structured identities
+(via Eidos), engaging in formal debate with accountable speech acts.
+3 modules (api, runtime, claude-agent). Web UI via Quinoa +
+casehub-pages.
+
+### Capabilities
+
+- 7 brainstorming MCP tools for structured idea generation
+- 10 debate MCP tools for multi-participant deliberation
+- Multi-LLM reviewer registry using the Eidos identity model
+- Debate session persistence with pluggable Store SPI
+- Document timeline, context meter, structured export
+- Document workbench panels for review workflow
+
+### How It Uses CaseHub
+
+Drafthouse is the reference implementation for structured
+multi-agent deliberation. Each debate session creates qhorus
+channels with protocol enforcement — reviewers enter speech-act
+commitments (PROPOSE, RESPONSE, JUDGMENT) that are tracked through
+the commitment store. The Eidos identity model gives each reviewer
+agent a structured descriptor with capability declarations and
+personality calibration, so the system can select reviewers with
+appropriate expertise. Trust scoring evolves as reviewer
+recommendations are accepted or overridden.
+
+### What's Interesting
+
+Drafthouse demonstrates that the platform's speech-act
+infrastructure supports genuine multi-party deliberation with
+convergence detection. The debate protocol uses the conversation
+protocol from agency to track epistemic common ground: when
+reviewers agree on a point, the system detects convergence and
+moves on. When they disagree, the system structures the
+disagreement into addressable positions. This is formal
+argumentation infrastructure, not chat.
+
+---
+
+## Chat App — Agent Communication Workbench
+
+### What It Is
+
+Chat workbench application providing a UI for qhorus agent
+communication. Single-module Quarkus application with H2 backend
+and WebSocket protocol supporting 7 dataset types. Serves as both
+a development tool for testing qhorus channel interactions and
+a reference implementation for embedding qhorus in a web UI.
+
+### Capabilities
+
+- Qhorus-backed message persistence with full speech-act support
+- WebSocket protocol for real-time message delivery
+- Frontend app shell with channel browser, message timeline, and
+  commitment tracking UI
+- 7 WebSocket dataset types for structured data exchange
+
+### What's Interesting
+
+Chat App is the simplest application in the portfolio — one module,
+one datasource, no domain logic beyond "send and receive messages."
+This simplicity is the point: it demonstrates how much capability
+the platform provides out of the box. With zero domain code, an
+application gets typed channels, speech-act messaging, commitment
+tracking, and tamper-evident audit — all from the foundation.
+
+---
+
 ## What the Portfolio Proves
 
-Six reference architectures across six unrelated domains. Each one
+Nine reference architectures across nine different domains. Each one
 built by swapping the YAML case definitions and domain workers while
 the platform provides orchestration, accountability, agent
 coordination, trust scoring, learning, situation awareness, and
@@ -339,6 +459,10 @@ shares:
   clinical adverse events, SOC incident patterns, and trading
   strategy outcomes all flow through the same retrieval-adapt-apply
   cycle.
+- **The same real-time capability** — from StarCraft II millisecond
+  game loops to clinical trial multi-day SLAs, the same
+  infrastructure scales across nine orders of magnitude in time
+  sensitivity.
 
 Domain experts bring the domain. The platform provides everything
 else. That is the value proposition — and the portfolio is the
