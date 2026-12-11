@@ -46,14 +46,19 @@ contributor-index.md link to. If the copies are stale, every LLM session that re
 through the parent navigation gets outdated information. The repo's own guide is correct
 but invisible to sessions navigating via parent.
 
-**Automation gap (as of Dec 2026):** `sync-guides.yml` exists and listens for
-`repository_dispatch: guide-updated` events, but no repo dispatches that event yet.
-Until wired, sync is manual. Each repo's CI should dispatch `guide-updated` when
-`docs/guides/**` changes — same pattern as overunity's cascade dispatch.
+**Automated sync:** Every repo has `.github/workflows/guide-sync.yml` which
+dispatches `guide-updated` to `casehubio/parent` on push to main when
+`docs/guides/**` changes. Parent's `sync-guides.yml` picks up the event
+and pulls the fresh guides. This requires `GH_PAT` secret on each repo
+(already configured for overunity cascade dispatch).
 
-**Rule:** When a session edits a repo's `docs/guides/`, it must also sync parent's copy
-before the session ends. This is not optional. Stale copies in parent look authoritative
-and mislead every future session that navigates through parent.
+**Fallback for local work:** When editing guides in a local clone (not pushed
+yet), manually sync parent's copy before the session ends:
+```bash
+scripts/sync-guides.sh --repo REPO_NAME --local
+```
+The automated dispatch only fires on push to GitHub main. Local-only edits
+won't reach parent until pushed.
 
 ### What lives where
 
