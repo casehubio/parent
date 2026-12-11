@@ -8,15 +8,52 @@
 
 ## Documentation Hierarchy
 
-Every casehubio repo follows the same four-document structure. Each level owns its content and points down for detail — never duplicates.
+Every casehubio repo follows the same document structure. Each level owns its content and points down for detail — never duplicates.
 
 ```
-Parent (PLATFORM.md, INDEX.md)              ← platform-wide boundaries, capability ownership
-  └→ Per-repo CLAUDE.md                     ← thin index, build commands, repo-specific gotchas
-       └→ Per-repo ARC42STORIES.md          ← architecture, module layers, design decisions
-            └→ contributor-guide.md          ← implementation: SPIs, handlers, test patterns
-            └→ consumer-guide.md            ← usage: modules, APIs, quick start
+Business Briefs (docs/brief/)                ← audience-specific platform narratives (see FRAMEWORK.md)
+  ↕ derives from / checked against
+Parent (INDEX.md, platform/)                 ← platform-wide boundaries, capability ownership
+  └→ Per-repo CLAUDE.md                      ← thin index, build commands, repo-specific gotchas
+       └→ Per-repo ARC42STORIES.md           ← architecture, module layers, design decisions
+            └→ contributor-guide.md           ← implementation: SPIs, handlers, test patterns
+            └→ consumer-guide.md             ← usage: modules, APIs, quick start
 ```
+
+Business briefs sit alongside the technical hierarchy — they derive from consumer/contributor
+guides and must be checked when guides change. See `docs/brief/FRAMEWORK.md` for the full
+integration architecture, audit procedure, and brief-to-repo mapping.
+
+### Guide Aggregation — Source of Truth and Sync
+
+Each repo owns its guides in `docs/guides/`. Parent aggregates copies in `docs/repos/<name>/`
+for single-location navigation. **The source of truth is always the repo, not the parent copy.**
+
+**After editing any repo's guides, sync parent:**
+
+```bash
+# From the parent repo:
+scripts/sync-guides.sh --repo REPO_NAME --local
+
+# Or manually copy:
+cp REPO/docs/guides/consumer-guide.md parent/docs/repos/casehub-REPO/consumer-guide.md
+cp REPO/docs/guides/contributor-guide.md parent/docs/repos/casehub-REPO/contributor-guide.md
+# Then commit in parent
+```
+
+**Why this matters:** Parent's `docs/repos/` is what INDEX.md, consumer-index.md, and
+contributor-index.md link to. If the copies are stale, every LLM session that reads
+through the parent navigation gets outdated information. The repo's own guide is correct
+but invisible to sessions navigating via parent.
+
+**Automation gap (as of Dec 2026):** `sync-guides.yml` exists and listens for
+`repository_dispatch: guide-updated` events, but no repo dispatches that event yet.
+Until wired, sync is manual. Each repo's CI should dispatch `guide-updated` when
+`docs/guides/**` changes — same pattern as overunity's cascade dispatch.
+
+**Rule:** When a session edits a repo's `docs/guides/`, it must also sync parent's copy
+before the session ends. This is not optional. Stale copies in parent look authoritative
+and mislead every future session that navigates through parent.
 
 ### What lives where
 
@@ -111,6 +148,21 @@ Verify:
 3. No stale references (renamed modules, deleted classes, old package paths)
 4. No duplicate content across the three docs
 5. Build commands and version properties match the POM
+6. The matching business brief reflects the repo's current capabilities (see Step 6)
+
+### Step 6 — Brief Coherence Check
+
+After updating a repo's guides, check the matching business brief:
+
+1. Find the brief that covers this repo (see `docs/brief/FRAMEWORK.md` §Brief ↔ Repo Mapping)
+2. Verify the brief's capability claims match the updated guide
+3. If the guide added a new capability, add a summary to the brief
+4. Update `PLATFORM-BRIEF.md` capability table if the repo gained or lost capabilities
+5. If module counts changed, check that the brief doesn't hard-code stale counts
+
+This step keeps briefs as living documents. Without it, guide updates create
+silent divergence — the brief describes an older version of the repo while the
+guide describes the current one.
 
 ---
 

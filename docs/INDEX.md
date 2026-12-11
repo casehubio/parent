@@ -7,7 +7,7 @@
 
 | Audience | Start here | What you'll find |
 |----------|-----------|-----------------|
-| **New to CaseHub** — understand the whole platform | [Platform Brief](PLATFORM-BRIEF.md) | Complete capability catalog, architecture, how pieces fit together |
+| **New to CaseHub** — understand the whole platform | [Platform Brief](brief/PLATFORM-BRIEF.md) | Complete capability catalog, architecture, how pieces fit together |
 | **App builder** — consuming platform capabilities | [Consumer Index](consumer-index.md) | Modules to depend on, APIs, SPIs to implement, configuration, quick start |
 | **Capability lookup** — find a specific capability | [Capability Index](capabilities.md) | Cross-repo capability-to-chunk routing for precise RAG retrieval |
 | **Platform builder** — modifying platform internals | [Contributor Index](contributor-index.md) | Architecture, internal SPIs, module structure, extension points |
@@ -48,6 +48,11 @@ Each repo owns its own `docs/guides/consumer-guide.md` and `docs/guides/contribu
 - [Scenario Format](platform/scenario-format.md) — YAML schema for scripted demos and automated verification
 - [Channels](CHANNELS.md) — purpose categories, discriminator dimensions
 - [UI Architecture](platform/ui-architecture.md) — pages → mosaic → app UI layering
+
+### Business Briefs
+- [Brief Suite](brief/README.md) — layered briefs for executives, evaluators, domain experts, LLM sessions
+- [Brief Framework](brief/FRAMEWORK.md) — how briefs integrate with technical docs as living documents
+- [Platform Brief](brief/PLATFORM-BRIEF.md) — single-document capability catalog for LLM consumption
 
 ### Guides & Tools
 - [API Reference](api/INDEX.md) — machine-generated type signatures, method contracts (per-repo + cross-repo SPI matrix)

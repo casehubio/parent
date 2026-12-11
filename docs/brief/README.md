@@ -8,6 +8,21 @@
 
 ---
 
+## Quick Start
+
+| I am... | Start here |
+|---------|-----------|
+| An LLM session needing full platform context | [**Platform Brief**](PLATFORM-BRIEF.md) — complete capability catalog, architecture, repo reference |
+| An executive or investor | [**Positioning**](00-positioning.md) — what CaseHub is, why it matters |
+| A technical evaluator | Capability Areas below — what each area does, how deep it goes |
+| A domain expert wanting to build an app | [**Applications**](10-applications.md) + [Building Apps](../guides/building-apps.md) |
+| A platform contributor | [**Drilldowns**](14-drilldown-declaration-surface.md) + [Building Platform](../guides/building-platform.md) |
+
+**How this brief suite stays current:** [FRAMEWORK.md](FRAMEWORK.md) — the declared
+relationships between briefs and technical docs, audit procedure, structural anchors.
+
+---
+
 ## How to Read This Brief
 
 The brief is layered. Start at the top; go deeper as interest
@@ -15,9 +30,10 @@ warrants.
 
 | Layer | Title | Audience | What it covers |
 |-------|-------|----------|----------------|
+| **—** | [Platform Brief](PLATFORM-BRIEF.md) | LLM sessions | Complete capability catalog — single document, every capability, every repo |
 | **0** | Positioning | Everyone | Executive summary — differentiators, themes, market context. Most readers stop here. |
 | **1** | Capability Areas | Technical leaders | What each area does, what makes it different, how deep it goes. |
-| **2** | Applications | Domain experts | Six production-grade domain applications — what they do, how they use the platform, especially the AI/LLM parts. |
+| **2** | Applications | Domain experts | Nine domain applications — what they do, how they use the platform, especially the AI/LLM parts. |
 | **3** | Vision | Strategists | The trajectory — where the platform is heading, organised by maturity stage. |
 
 ---
