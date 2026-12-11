@@ -36,6 +36,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <surefire-plugin.version>3.5.6</surefire-plugin.version>
     <compiler-plugin.version>3.16.0</compiler-plugin.version>
+    <jmarkdoc.skip>true</jmarkdoc.skip>
     <cloudevents.version>4.0.1</cloudevents.version>
     <assertj.version>3.27.7</assertj.version>
     <quarkus-quinoa.version>2.8.3</quarkus-quinoa.version>
@@ -3442,6 +3443,19 @@ print(f'Stripped internal deps from {c} packages')</argument>
               </configuration>
             </execution>
           </executions>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-javadoc-plugin</artifactId>
+          <version>3.12.0</version>
+          <configuration>
+            <doclet>airhacks.jmarkdoc.boundary.MarkdownDoclet</doclet>
+            <docletPath>${project.basedir}/.build/jmarkdoc.jar</docletPath>
+            <useStandardDocletOptions>false</useStandardDocletOptions>
+            <additionalOptions>--output ${project.build.directory}/api-docs</additionalOptions>
+            <sourcepath>${project.basedir}/api/src/main/java</sourcepath>
+            <skip>${jmarkdoc.skip}</skip>
+          </configuration>
         </plugin>
 </plugins>
     </pluginManagement>
