@@ -104,6 +104,30 @@ semantic match). A worker with declining trust is automatically
 deprioritised — no manual intervention, no threshold rules, just
 continuous Bayesian recomputation from attestation history.
 
+### Peer Attestation Pipeline
+
+Peer attestation is automated end-to-end. When an agent completes
+work (DONE), the platform auto-triggers peer review requests to
+qualified reviewers. ReviewerResolver implements a 4-layer fallback:
+explicit reviewer list → channel-designated reviewers → agents with
+the "peer-reviewer" capability → CDI event broadcast. Reviewers
+respond with ENDORSED or CHALLENGED verdicts that become ledger
+attestations. The pipeline is configurable per channel and per
+confidence level.
+
+### Attestor Credibility Scoring
+
+Not all attestors are equally reliable. CaseHub tracks attestor
+quality using a Beta(1,1) agreement rate — comparing each attestor's
+peer verdicts (ENDORSED/CHALLENGED) against the policy verdicts
+(SOUND/FLAGGED) on the same entries. Four credibility flags classify
+attestor quality: SUPPRESSED, COLLUSION_SUSPECT, INSUFFICIENT_DATA,
+and LOW_AGREEMENT. Collusion detection identifies mutual-endorsement
+pairs — attestors who consistently endorse each other's work.
+Credibility assessments weight trust score recomputation, so an
+endorsement from a low-credibility attestor carries less weight than
+one from a proven reviewer.
+
 ### Trust Federation
 
 Trust score export/import across CaseHub deployments. Three
@@ -132,7 +156,7 @@ semantic obligations.
 
 ### Speech Act Messaging
 
-Ten message types, each carrying specific obligations:
+Eleven message types, each carrying specific obligations:
 
 | Type | Obligation |
 |------|-----------|
@@ -145,6 +169,7 @@ Ten message types, each carrying specific obligations:
 | **HANDOFF** | Transfers obligation to another agent |
 | **DONE** | Marks obligation as fulfilled |
 | **FAILURE** | Marks obligation as failed |
+| **JUDGMENT** | Requests a decision with evidence — receiver commits to wait |
 | **EVENT** | System-generated, no direct obligation |
 
 These aren't labels — the platform enforces their semantics. A COMMAND
@@ -231,10 +256,20 @@ protocol can operate in three enforcement modes:
   held pending human approval, enabling oversight without interrupting
   the agent's flow.
 
-Severity-aware escalation means a protocol can start in advisory mode
-and automatically escalate to blocking if violations exceed a
-threshold. This enables progressive trust — new agents operate under
-advisory governance and earn their way to reduced oversight.
+Enforcement modes are per-channel with per-source exclusions. A
+channel can run REQUEST_RESPONSE in blocking mode while keeping
+CONTRIBUTION_REQUIRED advisory. Severity-aware escalation means a
+CRITICAL advisory in ADVISORY mode automatically triggers BLOCKING —
+the platform doesn't wait for a threshold, it responds to severity.
+Per-source exclusions let specific advisory sources remain advisory
+even when the channel is in blocking mode.
+
+Protocols are also expressible as YAML playbooks via the playbook
+protocol bridge. A YAML definition compiles into a ChannelProtocol
+at dispatch time, with deadline scheduling and lifecycle management.
+This means governance rules can be authored by domain experts without
+Java knowledge — the same YAML surface used for case definitions
+extends to protocol enforcement.
 
 **What makes this different:** No other agent framework validates
 message sequences against configurable protocols. This is governance
@@ -414,10 +449,10 @@ commitment before fan-out. No bypass path exists.
 
 | Component | Scale |
 |-----------|-------|
-| Ledger | 14 modules, 11 SPI interfaces, 28+ service classes, 4 cloud KMS providers × 3 flavours |
-| Communications Mesh | 23 modules, 29 store interfaces, 30 SPI interfaces, 12-step dispatch pipeline |
+| Ledger | 23 modules, 11 SPI interfaces, attestor credibility scoring, 4 cloud KMS providers × 3 flavours |
+| Communications Mesh | 45 modules, 29 store interfaces, 30+ SPI interfaces, 12-step dispatch pipeline, governance acts, playbook protocols, clustering |
 | Execution Bridge | 5 deliverables (3 Maven + TS plugin + Python SDK), 18 MCP operations |
-| Compliance | EU AI Act Art.12, PDF/A-2b + PAdES, JSON/CSV + CAdES, 6 report types |
+| Compliance | EU AI Act Art.12, PDF/A-2b + PAdES, JSON/CSV + CAdES, 8 report types incl. property verification |
 | Privacy | Token-based pseudonymisation, pluggable sanitisation, tamper-evident erasure receipts |
 
 ---

@@ -54,7 +54,7 @@ all in the same framework.
 The communications mesh makes every agent interaction an accountable
 speech act. Messages carry semantic obligations — a COMMAND creates
 a commitment, a PROPOSE opens a negotiation, a DONE fulfils an
-obligation. Ten message types rooted in speech act theory ensure
+obligation. Eleven message types rooted in speech act theory ensure
 agents don't just exchange data; they enter into normative
 relationships with enforceable outcomes.
 
@@ -84,12 +84,69 @@ obligation fan-out, conversation stall, echo chamber, circular
 delegation. The platform doesn't just record what happened — it
 actively monitors for dysfunction.
 
+### Governance Act Detection
+
+The governance layer classifies every dispatched message against a
+corpus of governance act templates. Three extraction layers operate
+independently: MCP_STRUCTURED (tool-declared governance metadata),
+CORPUS_MATCH (pattern matching against YAML-defined act templates),
+and NLP_AUDIT (reserved for LLM-based verification). Per-channel
+configuration controls which layers are active, and mismatch detection
+compares structured declarations against corpus matches to flag
+inconsistencies. Matched governance acts are recorded on the ledger
+entry with template namespace, name, fields, and confidence score.
+
+### Playbook Protocol Bridge
+
+YAML playbooks can serve as channel protocol enforcement rules.
+The playbook-to-protocol bridge compiles YAML definitions into
+ChannelProtocol implementations that evaluate messages at dispatch
+time and produce advisory violations. Playbook definitions are
+per-channel and per-protocol with JPA-backed persistence. A deadline
+scheduler tracks time-based protocol constraints with deterministic
+sweep, and the protocol lifecycle SPI handles init/destroy hooks for
+stateful protocols — including state replay from message history on
+startup recovery.
+
+### Multi-Node Clustering
+
+The communications mesh scales beyond a single JVM. A consistent
+hash ring assigns channel ownership across nodes. Heartbeat protocol
+detects node failures (ALIVE → SUSPECTED → DEAD). Write routing
+proxies dispatch to channel owners with configurable fallback (local
+or fail-fast). Quorum enforcement rejects writes in minority
+partitions. Dynamic ownership claims allow transfer for load
+balancing, with the hash ring as the stable fallback. Seven E2E test
+classes (Podman-based) validate dispatch routing, node failure, quorum
+enforcement, ownership transfer, cache coherence, and channel creation
+under clustering.
+
+### AT_LEAST_ONCE Delivery
+
+Channel backends can opt into guaranteed delivery. A delivery pump
+processes pending messages per-backend with cursor tracking. Per-
+participant retry with health tracking (consecutive failure counts,
+configurable thresholds) handles individual delivery failures without
+stalling the channel. A scheduled reconciliation sweep catches any
+messages the event-driven pump missed. Delivery lag is surfaced as a
+watchdog condition type.
+
 ### A2A Protocol Bridge
 
 CaseHub's communications mesh is not a closed system. The A2A
 (Agent-to-Agent) protocol bridge provides Google A2A-compatible agent
 discovery, task messaging, SSE streaming, and push notifications.
-Agent cards are JWS-signed for verifiable identity.
+
+Push notification support delivers task status updates to registered
+URLs with exponential backoff health tracking (5s → 30s → 2m → 10m
+→ 1h). Terminal messages are retried on subsequent dispatches.
+Per-task push configuration persists in JPA with TTL-based cleanup.
+
+Agent cards are JWS Ed25519-signed for verifiable identity. A JWKS
+endpoint serves public keys. Inbound card verification runs
+asynchronously on receipt and feeds an identity-verification trust
+dimension that additively boosts trust scores for cryptographically
+verified agents.
 
 This positions CaseHub as an open ecosystem participant — agents
 within CaseHub can interoperate with A2A-compatible agents on other
@@ -324,19 +381,20 @@ respond to their own progress.
 The orchestration framework is not a proof of concept. It is
 production infrastructure with substantial depth:
 
-**Blocks** — 25 modules, 903 Java source files. Ten capability
-areas: compositional orchestration, BDI agent intelligence,
-structured conversation protocol, temporal summarisation, social
-cognition (90+ types), AI-powered routing, prompt optimisation,
-agent memory hygiene, trust intake, speech pipeline.
+**Agency** — 20 modules. Ten capability areas: compositional
+orchestration, BDI agent intelligence, structured conversation
+protocol, temporal summarisation, social cognition (90+ types),
+AI-powered routing, prompt optimisation, agent memory hygiene, trust
+intake, speech pipeline.
 
-**Communications mesh (Qhorus)** — 23 modules, 29 store interfaces,
-30 SPI interfaces, 12-step dispatch pipeline, 1,035+ tests,
-55-chapter ARC42STORIES architecture document.
+**Communications mesh (Qhorus)** — 45 modules, 29 store interfaces,
+30+ SPI interfaces, 12-step dispatch pipeline, governance act corpus,
+playbook protocol bridge, multi-node clustering, AT_LEAST_ONCE
+delivery, A2A push notifications, agent card signing.
 
-**Engine orchestration** — 68 modules (44 non-example), 5 routing
-signal providers, 6 worker function handlers, 2 execution drivers,
-15+ extension SPIs, REST API with 20+ endpoints plus GraphQL.
+**Engine orchestration** — 76 modules, 5 routing signal providers,
+6 worker function handlers, 2 execution drivers, 15+ extension SPIs,
+REST API with 20+ endpoints plus GraphQL.
 
 **Patterns and topologies:** 8 pattern builders, 9 decomposition
 strategies (identity through GOAP and HTN), 4 routing strategies
