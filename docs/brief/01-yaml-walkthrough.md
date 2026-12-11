@@ -466,7 +466,7 @@ Every section above follows the same pattern: **declare what you want
 in YAML, the platform handles how**. The YAML is the contract between
 domain expert and platform. Underneath:
 
-- **500+ Java modules** handle execution, concurrency, and state
+- **800+ Java modules** handle execution, concurrency, and state
 - **Merkle MMR ledger** captures every decision with tamper-evident audit
 - **Bayesian trust scoring** weights agent reliability over time
 - **CDI dependency injection** wires capabilities at runtime
