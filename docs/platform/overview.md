@@ -32,13 +32,13 @@ Four tiers, always kept separate:
 | `casehub-desiredstate` | [casehubio/casehub-desiredstate](https://github.com/casehubio/casehub-desiredstate) | Generic desired-state management runtime | Foundation |
 | `casehub-agency` | [casehubio/agency](https://github.com/casehubio/agency) | Agentic orchestration patterns (routing, decomposition, execution drivers), trust routing, oversight gates, summarisation, conversation management | Foundation-adjacent |
 | `casehub-langchain4j` | [casehubio/casehub-langchain4j](https://github.com/casehubio/casehub-langchain4j) | Enterprise enrichment for LangChain4j — audit, tenancy, governance, hybrid search. Complementary, not competitive. | Integration |
-| `casehub-mosaic` | [casehubio/mosaic](https://github.com/casehubio/mosaic) | 21 shared UI components — work-item inbox/workbench, trust-score-panel, channel-activity, approval-gate, SLA indicators, compliance, GDPR erasure, similarity, KPI metrics | Foundation-adjacent |
+| `casehub-mosaic` | [casehubio/mosaic](https://github.com/casehubio/mosaic) | 60 shared UI components across 10 packages — work-item inbox/workbench, trust-score-panel, channel-activity, approval-gate, SLA indicators, compliance, GDPR erasure, agent personality, evolution conductor | Foundation-adjacent |
 | `casehub-engine` | [casehubio/engine](https://github.com/casehubio/engine) | Hybrid choreography+blackboard orchestration engine | Orchestration |
 | `claudony` | [casehubio/claudony](https://github.com/casehubio/claudony) | Remote Claude CLI sessions + unified ecosystem dashboard | Integration |
 | `casehub-openclaw` | [casehubio/openclaw](https://github.com/casehubio/openclaw) | CaseHub × OpenClaw integration | Integration |
 | `casehub-workers` | [casehubio/workers](https://github.com/casehubio/workers) | Worker dispatch adapters — HTTP, Camel, GitHub Actions, MCP, Kubernetes Job, subprocess script | Integration |
 | `casehub-ops` | [casehubio/casehub-ops](https://github.com/casehubio/casehub-ops) | Domain implementations of casehub-desiredstate SPIs for CaseHub-specific deployment concerns | Integration |
-| `casehub-chat-app` | [casehubio/chat-app](https://github.com/casehubio/chat-app) | Chat workbench application — qhorus UI + SQLite backend | Integration |
+| `casehub-chat-app` | [casehubio/chat-app](https://github.com/casehubio/chat-app) | Chat workbench application — qhorus UI + H2 backend | Integration |
 | `casehub-eidos` | [casehubio/eidos](https://github.com/casehubio/eidos) | Agent identity — descriptor, discovery registry, vocabulary system, capability specialization, behavioral contracts, eval framework, system prompt generation | Foundation |
 | `casehub-neocortex` | [casehubio/neocortex](https://github.com/casehubio/neocortex) | ONNX neural text inference + LangChain4j RAG (hybrid search, CRAG, query expansion) + CBR (typed features, trend detection, plan adaptation) + agent memory SPI | Foundation |
 | `casehub-pages` | [casehubio/casehub-pages](https://github.com/casehubio/casehub-pages) | Web application framework — TypeScript/Yarn, data pipeline, push protocol SDK, a11y primitives, design tokens | Foundation |
