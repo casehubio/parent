@@ -83,7 +83,6 @@ repo_sections:
     - **Living docs — check after significant changes:** INDEX.md, building-apps.md, building-platform.md, topic chunks, APPLICATIONS.md,
     per-repo deep-dives.
 
-
-    ---'
+    '
 repo_key: parent
 project_type: java

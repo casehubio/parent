@@ -1,3 +1,8 @@
+<!-- GENERATED FILE — do not edit directly.
+     Edit claude-md.yaml in this repo + platform.yaml in parent,
+     then run: python3 ../parent/docs/claude-md/generate.py
+     Source: docs/claude-md/template.md + platform.yaml + claude-md.yaml -->
+
 # CLAUDE.md
 
 **Name:** casehub-parent
@@ -25,7 +30,7 @@ infrastructure stack for accountable multi-agent AI systems. This repo owns:
 
 ## Project Type
 
-type: java
+**Type:** java
 
 ---
 
@@ -34,21 +39,22 @@ type: java
 **Issue tracking:** enabled
 **Repository:** casehubio/parent
 
-All commits reference an issue — `Refs #N` or `Closes #N`.
+All commits reference an issue — `Refs #N` or `Closes #N`. Before implementation,
+check for an active issue. If none, run issue-workflow Phase 1 first.
 
 ---
 
 ## Routing
 
-| Artifact       | Destination | Notes |
-|----------------|-------------|-------|
-| adr            | project     | `docs/adr/` |
-| specs          | project     | `docs/specs/` |
-| blog           | project     | `docs/blog/` — promoted at work end |
-| design         | project     | JOURNAL.md in workspace; DESIGN.md merge target is `docs/DESIGN.md` |
-| plans          | workspace   | stay permanently |
-| snapshots      | workspace   | stay permanently |
-| handover       | workspace   | |
+| Artifact | Destination | Notes |
+|----------|-------------|-------|
+| adr | project | `docs/adr/` |
+| specs | project | `docs/specs/` |
+| blog | project | `docs/blog/` — promoted at work end |
+| design | project | JOURNAL.md in workspace; DESIGN.md merge target is `docs/DESIGN.md` |
+| plans | workspace | stay permanently |
+| snapshots | workspace | stay permanently |
+| handover | workspace |  |
 
 ---
 
@@ -86,31 +92,7 @@ mvn --batch-mode deploy -DskipTests      # publish (CI only, requires GITHUB_TOK
 
 **Cross-repo dispatch:** requires `GH_TOKEN: ${{ secrets.GH_PAT }}` (classic PAT). `GITHUB_TOKEN` is repo-scoped only.
 
----
-
-## Scripts
-
-| Script | Purpose |
-|--------|---------|
-| `scripts/build-all-decision.sh` | Incremental build decision (BUILD/TEST/SKIP). Tests: `bats scripts/tests/` |
-| `scripts/generate-api-docs.sh` | jmarkdoc API doc generation from `-api` modules |
-| `scripts/api-catalogue/generate_overlay.py` | Cross-repo SPI implementation overlay |
-| `scripts/doc_freshness_core.py` | Structural anchor staleness detection |
-| `scripts/check-anchor-integrity.py` | Verify structural anchors resolve in codebase |
-| `scripts/generate-dependency-graph.py` | POM analysis, generates `dependency-graph.json` |
-| `scripts/sync-guides.sh` | Sync child repo guides into `docs/repos/` |
-
----
-
-## CI Workflows
-
-| Workflow | Purpose |
-|----------|---------|
-| `publish.yml` | Publish parent POM; dispatch to downstream |
-| `sync-guides.yml` | Sync guides from child repos via dispatch |
-| `generate-api-catalogue.yml` | Regenerate cross-repo SPI overlay |
-| `doc-freshness.yml` | Reusable structural anchor freshness check |
-| `clear-snapshot-packages.yml` | Delete SNAPSHOT artifacts from GitHub Packages |
+**Versions:** Quarkus `3.39.3`, casehub `0.4-SNAPSHOT`. Bump together across all repos.
 
 ---
 
@@ -120,13 +102,13 @@ mvn --batch-mode deploy -DskipTests      # publish (CI only, requires GITHUB_TOK
 - **Protocols live in the garden** (`../garden/docs/protocols/`), not here. They must always land on main regardless of parent's branch.
 - **Living docs — check after significant changes:** INDEX.md, building-apps.md, building-platform.md, topic chunks, APPLICATIONS.md, per-repo deep-dives.
 
+
 ---
 
 ## IntelliJ MCP Tools
 
-One server available: `mcp__intellij-index__*` — use for ALL code navigation.
-`mcp__intellij__*` is disabled (memory leak). Pass `project_path` to auto-open
-projects. Never fall back to bash for semantic operations.
+Two servers available: `mcp__intellij__*` and `mcp__intellij-index__*`. Prefer IntelliJ over Bash for all code navigation. Check availability at session start.
+
 
 ---
 
