@@ -1,181 +1,135 @@
-# parent Workspace
-**Name:** casehub
+# CLAUDE.md
 
-**Project repo:** `/Users/mdproctor/claude/casehub/parent`
-**Workspace:** `/Users/mdproctor/claude/public/casehub`
-**Workspace type:** public
+**Name:** casehub-parent
 
-## Session Start
+## Platform Aggregation Repo
 
-Run `add-dir /Users/mdproctor/claude/casehub/parent` before any other work.
+This is the parent repo for the CaseHub platform — a 31-repo Quarkus/Java
+infrastructure stack for accountable multi-agent AI systems. This repo owns:
+- The parent BOM (dependency versions for all 31 repos)
+- Platform documentation (`docs/INDEX.md`, topic chunks, guides)
+- Per-repo guide aggregation (`docs/repos/<name>/` via submodules)
+- Build infrastructure (`build/` — module ordering, artifact maps)
 
-## Artifact Locations
+**Pre-release discipline:**
+- Best design is paramount — APIs can change across repos. No backward compatibility constraints.
+- Documentation here is the platform's shared knowledge base. Keep it current.
 
-| Skill | Writes to |
-|-------|-----------|
-| brainstorming (specs) | `specs/` |
-| writing-plans (plans) | `plans/` |
-| handover | `HANDOFF.md` |
-| idea-log | `IDEAS.md` |
-| design-snapshot | `snapshots/` |
-| java-update-design / update-primary-doc | `design/JOURNAL.md` (created by `epic`) |
-| adr | `adr/` |
-| write-blog | `blog/` |
-
-## Structure
-
-- `HANDOFF.md` — session handover (single file, overwritten each session)
-- `IDEAS.md` — idea log (single file)
-- `specs/` — brainstorming / design specs (superpowers output)
-- `plans/` — implementation plans (superpowers output)
-- `snapshots/` — design snapshots with INDEX.md (auto-pruned, max 10)
-- `adr/` — architecture decision records with INDEX.md
-- `blog/` — project diary entries with INDEX.md
-- `design/` — epic journal (created by `epic` at branch start)
-
-## Git Discipline
-
-Workspace state lives in `.notes/` (orphan `notes` branch). Code lives on `main` or feature branches. They never interact.
-
-## Rules
-
-- All methodology artifacts go here, not in the project repo
-- Promotion to project repo is always explicit — never automatic
-- Workspace branches mirror project branches — switch both together
-
-## Routing
-
-| Artifact   | Destination | Notes |
-|------------|-------------|-------|
-| adr        | project     | lands in `docs/adr/` |
-| blog       | project     | lands in `docs/blog/` — promoted at work end |
-| design     | project     | journal file lives in workspace design/; DESIGN.md merge target is project docs/DESIGN.md |
-| snapshots  | workspace   | |
-| specs      | project     | lands in docs/specs/ |
-| plans      | workspace   | |
-| handover   | workspace   | |
+**Key entry points:**
+- `docs/INDEX.md` — discovery index for the entire platform
+- `docs/brief/PLATFORM-BRIEF.md` — full capability catalog
+- `docs/guides/building-apps.md` | `docs/guides/building-platform.md`
+- `docs/repos/<name>/` — per-repo guides (submodules, read-only aggregation)
 
 ---
-
-# CaseHub Parent
 
 ## Project Type
 
 type: java
 
-## Repository Role
-
-Root parent POM for the CaseHub ecosystem. Owns shared build configuration, CI/CD workflows, cross-module conventions, and the full-stack build orchestration.
-
-**Modules:**
-- `casehub-platform-bootstrap` — ClasspathYamlRegistrar SPI, ClasspathBootstrap scanner, AppManifest model. Discovers YAML files on the classpath (file: and jar: protocols) and dispatches them to registered section handlers. Used by engine (case/agent/situation registrars) and ops (topology registrar).
-
-**Peer repos (each has its own Claude session — do not commit to these):**
-platform, eidos, ledger, connectors, iot, work, worker, qhorus, pages, engine, claudony, openclaw, neocortex, devtown, aml, clinical, drafthouse, life, quarkmind, flow, agency, soc, fsitrading, desiredstate, ras, ops, workers
-
-## Build Commands
-
-```bash
-# Install parent POM only
-mvn --batch-mode install
-
-# Publish to GitHub Packages (CI only — requires GITHUB_TOKEN)
-mvn --batch-mode deploy -DskipTests
-```
-
-## CI/CD Workflows
-
-| Workflow | Trigger | Purpose |
-|---|---|---|
-| `publish.yml` | push/main, dispatch, manual | Publish parent POM; dispatch to ledger + connectors |
-| `build-all.yml` | manual only | Deleted — use build-all.yml with force_rebuild=true |
-| `incremental-build-all.yml` | manual only | SHA-keyed incremental build — BUILD/TEST/SKIP per module based on what changed |
-| `clear-snapshot-packages.yml` | manual only | Delete SNAPSHOT artifacts from GitHub Packages |
-| `generate-api-catalogue.yml` | push (docs/repos/*/api/**), weekly, manual | Regenerate cross-repo SPI overlay from aggregated API docs |
-| `sync-guides.yml` | repository_dispatch, manual | Sync `docs/guides/` from child repos via subtree |
-
-**Key rule:** Cross-repo `repository_dispatch` requires `GH_TOKEN: ${{ secrets.GH_PAT }}` (classic PAT). `GITHUB_TOKEN` is repo-scoped only and returns 403 on cross-repo calls.
-
-## Cross-Repo Conventions
-
-Conventions shared across all modules live in the **casehub garden** (`../garden/docs/protocols/`). Each file is self-contained. See `../garden/docs/protocols/INDEX.md` for the full list. Do not write protocol files in this repo — they belong in `casehub/garden` so they always land on main regardless of what branch parent is on.
-
-**Critical:** Never commit or push to peer repo directories (`../ledger`, `../work`, etc.). Each repo has its own Claude session. For cross-repo fixes, create a GitHub issue on the target repo instead.
-
-## Scripts
-
-`scripts/build-all-decision.sh` — pure bash decision function for the incremental build. Given a module's current SHA, previous SHA, and dep SHAs, outputs `BUILD`, `TEST`, or `SKIP`. No side effects.
-
-`scripts/tests/build-all-decision.bats` — bats test suite (49 tests) covering all BUILD/TEST/SKIP scenarios. Run with: `bats scripts/tests/build-all-decision.bats`
-
-Prereq: `brew install bats-core`
-
-`scripts/generate-api-docs.sh` — generates markdown API docs from a repo's `-api` module using jmarkdoc. Downloads jmarkdoc.jar on first run (cached in `.build/`). Requires JDK 25+ (auto-detects). Usage: `generate-api-docs.sh <repo-root> [<api-source-dir>]`. Default source: `api/src/main/java`.
-
-`scripts/api-catalogue/generate_overlay.py` — reads aggregated API docs from `docs/repos/*/api/`, greps source for cross-repo SPI implementations, generates `docs/api/cross-repo-implementations.md`. Tests: `scripts/tests/test_generate_overlay.py`
-
-`scripts/doc_freshness_core.py` — structural anchor parser and staleness detection. Parses YAML frontmatter anchors from documentation, matches git diff against anchors. Vendored from soredium/doc-freshness. Tests: `scripts/tests/test_doc_freshness_ci.py`
-
-`scripts/doc-freshness-check-ci.py` — CI wrapper for doc freshness detection. Called by the `doc-freshness.yml` reusable workflow.
-
-`scripts/check-anchor-integrity.py` — verifies structural anchors (class/SPI names) resolve in the codebase. Called by CI on every PR.
-
-`scripts/generate-dependency-graph.py` — POM analysis across all child repos, generates `dependency-graph.json`. Called by daily `dependency-graph.yml` Action.
-
-## Testing
-
-Surefire is configured in this parent POM with `rerunFailingTestsCount=2` — failing tests are retried twice before being marked as failures, surfacing flaky vs consistently broken.
-
-**Config architecture:** https://raw.githubusercontent.com/mdproctor/parent/main/docs/config-architecture.md
-
-## Writing Style Guide
-
-**The writing style guide at `~/claude-workspace/writing-styles/blog-technical.md` is mandatory for all blog and diary entries.** Load it in full before drafting. Complete the pre-draft voice classification (I / we / Claude-named) before generating any prose. Do not show a draft without verifying it against the style guide.
-
 ---
-
-## Project Artifacts
-
-Paths that are project content (not workspace noise). Skills use this to avoid
-filtering or dropping commits that touch these paths.
-
-| Path | What it is |
-|------|------------|
-| `CLAUDE.md` | Project conventions |
-| `docs/` | Platform documentation (INDEX.md, guides/, platform/, repos/, APPLICATIONS.md, arc42stories spec + README) |
-| `docs/adr/` | Architecture decision records |
-
-
-## IntelliJ MCP Routing
-
-One IntelliJ MCP server is available:
-
-- **`mcp__intellij-index__*`** — use this for ALL code intelligence and navigation. Supports auto-opening projects via `project_path` — pass the project path and the plugin opens it automatically. Never ask the user to open a project manually.
-
-`mcp__intellij__*` (built-in JetBrains MCP) is **disabled** due to a memory leak. Do not attempt to use it. All operations (find class, find references, type hierarchy, diagnostics, rename, move) go through `mcp__intellij-index__*`.
-
-**If a project is not open:** pass `project_path` to any `mcp__intellij-index__` tool — it opens automatically. Do not fall back to bash. Do not launch IntelliJ from the command line.
-
-## Development Workflow
-
-Before designing: `superpowers:brainstorming`
-Before implementing: `superpowers:test-driven-development`
-For all Java work: `java-dev` (loads `testing-principles` + `ide-tooling`)
-Before committing: `superpowers:requesting-code-review`
-After implementation: `implementation-doc-sync` (scoped doc sweep)
-
-**Prompt snippet:** `docs/prompt-snippets.md` — paste the work-item snippet at the start of each issue to enforce the above chain explicitly.
-
-Living docs — check for drift after significant changes:
-- `docs/INDEX.md` — discovery index (add new capabilities here)
-- `docs/guides/building-apps.md` — app builder guide (update when platform changes affect apps)
-- `docs/guides/building-platform.md` — platform builder guide
-- `docs/platform/` — topic chunks (update the relevant chunk when a capability changes)
-- `docs/APPLICATIONS.md`
-- `docs/repos/` — deep-dives (update when a repo's modules/SPIs change)
 
 ## Work Tracking
 
-Issue tracking: enabled
-GitHub repo: casehubio/parent
-Changelog: GitHub Releases
+**Issue tracking:** enabled
+**Repository:** casehubio/parent
+
+All commits reference an issue — `Refs #N` or `Closes #N`.
+
+---
+
+## Routing
+
+| Artifact       | Destination | Notes |
+|----------------|-------------|-------|
+| adr            | project     | `docs/adr/` |
+| specs          | project     | `docs/specs/` |
+| blog           | project     | `docs/blog/` — promoted at work end |
+| design         | project     | JOURNAL.md in workspace; DESIGN.md merge target is `docs/DESIGN.md` |
+| plans          | workspace   | stay permanently |
+| snapshots      | workspace   | stay permanently |
+| handover       | workspace   | |
+
+---
+
+## Documentation Index
+
+| Topic | Document | Section |
+|-------|----------|---------|
+| Platform discovery | `docs/INDEX.md` | — |
+| Capability catalog | `docs/brief/PLATFORM-BRIEF.md` | — |
+| App builder guide | `docs/guides/building-apps.md` | — |
+| Platform builder guide | `docs/guides/building-platform.md` | — |
+| Documentation alignment | `docs/guides/documentation-alignment.md` | — |
+| Brief framework | `docs/brief/FRAMEWORK.md` | — |
+| Application inventory | `docs/APPLICATIONS.md` | — |
+| Architecture | `docs/ARCHITECTURE.md` | — |
+| DSL conventions | `docs/DSL-STYLE-GUIDE.md` | — |
+| Lifecycle state machines | `docs/LIFECYCLE.md` | — |
+| Topic chunks | `docs/platform/*.md` | Per-topic (auth, persistence, routing, etc.) |
+| Per-repo deep-dives | `docs/repos/<name>/` | Submodule aggregation |
+| Config architecture | `docs/config-architecture.md` | — |
+| Cross-repo protocols | `../garden/docs/protocols/INDEX.md` | In casehub garden, not here |
+
+---
+
+## Build & Test
+
+```bash
+mvn --batch-mode install                 # install parent POM
+mvn --batch-mode deploy -DskipTests      # publish (CI only, requires GITHUB_TOKEN)
+```
+
+**Module:** `casehub-platform-bootstrap` — ClasspathYamlRegistrar SPI, ClasspathBootstrap scanner, AppManifest model.
+
+**Surefire:** `rerunFailingTestsCount=2` — flaky tests retried twice before failure.
+
+**Cross-repo dispatch:** requires `GH_TOKEN: ${{ secrets.GH_PAT }}` (classic PAT). `GITHUB_TOKEN` is repo-scoped only.
+
+---
+
+## Scripts
+
+| Script | Purpose |
+|--------|---------|
+| `scripts/build-all-decision.sh` | Incremental build decision (BUILD/TEST/SKIP). Tests: `bats scripts/tests/` |
+| `scripts/generate-api-docs.sh` | jmarkdoc API doc generation from `-api` modules |
+| `scripts/api-catalogue/generate_overlay.py` | Cross-repo SPI implementation overlay |
+| `scripts/doc_freshness_core.py` | Structural anchor staleness detection |
+| `scripts/check-anchor-integrity.py` | Verify structural anchors resolve in codebase |
+| `scripts/generate-dependency-graph.py` | POM analysis, generates `dependency-graph.json` |
+| `scripts/sync-guides.sh` | Sync child repo guides into `docs/repos/` |
+
+---
+
+## CI Workflows
+
+| Workflow | Purpose |
+|----------|---------|
+| `publish.yml` | Publish parent POM; dispatch to downstream |
+| `sync-guides.yml` | Sync guides from child repos via dispatch |
+| `generate-api-catalogue.yml` | Regenerate cross-repo SPI overlay |
+| `doc-freshness.yml` | Reusable structural anchor freshness check |
+| `clear-snapshot-packages.yml` | Delete SNAPSHOT artifacts from GitHub Packages |
+
+---
+
+## Critical Rules
+
+- **Never commit to peer repos.** Each has its own session. Create GitHub issues instead.
+- **Protocols live in the garden** (`../garden/docs/protocols/`), not here. They must always land on main regardless of parent's branch.
+- **Living docs — check after significant changes:** INDEX.md, building-apps.md, building-platform.md, topic chunks, APPLICATIONS.md, per-repo deep-dives.
+
+---
+
+## IntelliJ MCP Tools
+
+One server available: `mcp__intellij-index__*` — use for ALL code navigation.
+`mcp__intellij__*` is disabled (memory leak). Pass `project_path` to auto-open
+projects. Never fall back to bash for semantic operations.
+
+---
+
+## Writing Style Guide
+
+Blog and diary entries: load `~/claude-workspace/writing-styles/blog-technical.md` before drafting.
