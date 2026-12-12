@@ -1,0 +1,51 @@
+platform:
+  repo_count: 31
+  short_description: "accountable multi-agent AI systems"
+  description: >
+    31-repo Quarkus/Java platform for accountable multi-agent AI systems.
+    Tamper-evident audit, human oversight gates, EU AI Act compliance.
+
+tiers:
+  foundation:
+    platform: Zero-dependency foundational SPIs, types, and agent infrastructure
+    ledger: Tamper-evident audit trail, Merkle chains, trust scoring, GDPR erasure
+    work: Human task lifecycle, WorkItem inbox, SLA, delegation
+    qhorus: Agent communication mesh, speech acts, commitments, A2A
+    eidos: Structured agent identity, capability health, A2A agent cards
+    neocortex: Embedding, retrieval, CBR, cognitive memory
+    connectors: External platform integration (Slack, Teams, email, chat)
+    worker: Worker/Capability/WorkerFunction primitives
+    ras: Situational awareness, event correlation, case triggers
+    desiredstate: Reconciliation runtime, goal compilation
+    iot: Device abstraction, Matter-aligned, HA/OpenHAB providers
+    pages: Web component framework, data pipelines, layouts
+    mosaic: Shared domain UI components (work items, trust, SLA)
+  orchestration:
+    engine: Hybrid choreography + blackboard case management, YAML DSL
+  integration:
+    agency: Agentic orchestration patterns, routing, oversight, conversation
+    claudony: LLM fleet management, multi-model coordination
+    workers: Worker transport backends (HTTP, Camel, MCP, K8s, GitHub Actions, Script)
+    openclaw: CaseHub-OpenClaw bridge, worker provisioning
+    ops: CaseHub deployment, infrastructure, compliance posture
+    chat-app: Real-time agent chat interface
+    casehub-langchain4j: LangChain4j integration bridge
+  applications:
+    aml: Anti-Money Laundering investigation, SAR filing, FinCEN/FATF compliance
+    clinical: Clinical decision support, CBR patient similarity
+    devtown: Software development governance, PR review
+    life: Home/life management, IoT integration, risk classification
+    drafthouse: Collaborative document editing, replay
+    quarkmind: AI strategy game, emergent agent behaviour
+    soc: Security Operations Center, incident response
+    fsitrading: Financial trading operations, arena simulation
+    scaffold: Application scaffold template
+
+shared:
+  quarkus_version: "3.39.3"
+  casehub_version: "0.4-SNAPSHOT"
+  intellij_mcp: >
+    Two servers available: `mcp__intellij__*` and `mcp__intellij-index__*`. Prefer
+    IntelliJ over Bash for all code navigation. Check availability at session start.
+  writing_style: >
+    Blog and diary entries: load `~/claude-workspace/writing-styles/blog-technical.md` before drafting.

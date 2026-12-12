@@ -1,0 +1,89 @@
+name: casehub-parent
+github: casehubio/parent
+work_tracking: true
+routing:
+- artifact: adr
+  destination: project
+  notes: '`docs/adr/`'
+- artifact: specs
+  destination: project
+  notes: '`docs/specs/`'
+- artifact: blog
+  destination: project
+  notes: '`docs/blog/` — promoted at work end'
+- artifact: design
+  destination: project
+  notes: JOURNAL.md in workspace; DESIGN.md merge target is `docs/DESIGN.md`
+- artifact: plans
+  destination: workspace
+  notes: stay permanently
+- artifact: snapshots
+  destination: workspace
+  notes: stay permanently
+- artifact: handover
+  destination: workspace
+documentation_index:
+- topic: Platform discovery
+  document: docs/INDEX.md
+  section: —
+- topic: Capability catalog
+  document: docs/brief/PLATFORM-BRIEF.md
+  section: —
+- topic: App builder guide
+  document: docs/guides/building-apps.md
+  section: —
+- topic: Platform builder guide
+  document: docs/guides/building-platform.md
+  section: —
+- topic: Documentation alignment
+  document: docs/guides/documentation-alignment.md
+  section: —
+- topic: Brief framework
+  document: docs/brief/FRAMEWORK.md
+  section: —
+- topic: Application inventory
+  document: docs/APPLICATIONS.md
+  section: —
+- topic: Architecture
+  document: docs/ARCHITECTURE.md
+  section: —
+- topic: DSL conventions
+  document: docs/DSL-STYLE-GUIDE.md
+  section: —
+- topic: Lifecycle state machines
+  document: docs/LIFECYCLE.md
+  section: —
+- topic: Topic chunks
+  document: docs/platform/*.md
+  section: Per-topic (auth, persistence, routing, etc.)
+- topic: Per-repo deep-dives
+  document: docs/repos/<name>/
+  section: Submodule aggregation
+- topic: Config architecture
+  document: docs/config-architecture.md
+  section: —
+- topic: Cross-repo protocols
+  document: ../garden/docs/protocols/INDEX.md
+  section: In casehub garden, not here
+build:
+  commands:
+  - 'mvn --batch-mode install                 # install parent POM'
+  - 'mvn --batch-mode deploy -DskipTests      # publish (CI only, requires GITHUB_TOKEN)'
+  notes:
+  - '**Module:** `casehub-platform-bootstrap` — ClasspathYamlRegistrar SPI, ClasspathBootstrap scanner, AppManifest model.'
+  - '**Surefire:** `rerunFailingTestsCount=2` — flaky tests retried twice before failure.'
+  - '**Cross-repo dispatch:** requires `GH_TOKEN: ${{ secrets.GH_PAT }}` (classic PAT). `GITHUB_TOKEN` is repo-scoped only.'
+repo_sections:
+- title: Critical Rules
+  content: '- **Never commit to peer repos.** Each has its own session. Create GitHub issues instead.
+
+    - **Protocols live in the garden** (`../garden/docs/protocols/`), not here. They must always land on main regardless of
+    parent''s branch.
+
+    - **Living docs — check after significant changes:** INDEX.md, building-apps.md, building-platform.md, topic chunks, APPLICATIONS.md,
+    per-repo deep-dives.
+
+
+    ---'
+repo_key: parent
+project_type: java
