@@ -19,7 +19,7 @@ No Camel, no vendor SDKs -- pure `java.net.http.HttpClient` for HTTP-based conne
 
 ## Module Structure
 
-There are 37 active modules in the build (pom.xml `<modules>`):
+There are 78 modules in the build (pom.xml `<modules>`):
 
 | Module (artifactId prefix: `casehub-connectors-`) | What consumers need to know |
 |----------------------------------------------------|-----------------------------|
@@ -78,6 +78,13 @@ There are 37 active modules in the build (pom.xml `<modules>`):
 | `voice-spi` | `VoicePlatform` SPI with `@SimulationEligible` and capability sub-interfaces (`SpeechToText`, `TextToSpeech`), `supports(Class<?>)` introspection, `VoicePlatformService` routing, `NoOpVoicePlatform` `@DefaultBean` fallback |
 | `voice-ref` | In-memory reference `VoicePlatform` for testing (`ReferenceVoicePlatform`) — WAV container encoding for text round-trip |
 | `voice-pipeline-steps` | YAML playbook-compatible voice step types: `stt-transcribe` and `tts-synthesise` `@Plugin(streaming=true)` records for audio transcription and speech synthesis |
+| `voice-sherpa` | Sherpa-ONNX native voice provider (`SherpaVoicePlatform`) — on-device STT/TTS via JNI, no cloud dependency. See `voice-sherpa/SETUP.md` for model download |
+| `voice-sherpa-native-*` | 5 platform-specific native library modules (osx-arm64, osx-x64, linux-x64, linux-arm64, win-x64) — JNI bindings for sherpa-onnx |
+| `web-spi` | `WebPlatform` SPI with capability sub-interfaces for web content retrieval and interaction |
+| `web` | Web content provider implementation |
+| `web-ref` | In-memory reference `WebPlatform` for testing |
+| `connector-lifecycle` | `ConnectorManifest` declarative connector metadata, `ConnectorRegistry` runtime discovery, `ConnectivityChecker` health probes, setup wizard cascade intelligence |
+| `mcp-server-connectors` | Standalone MCP server packaging for connector tools |
 | `integration-tests` | Cross-module integration tests — voice round-trip, WhatsApp media flow, Gmail push flow |
 | `playbooks` | YAML playbook examples with integration tests — 6 voice + multi-domain scenarios, zero Java test code |
 | `connectors-spring` | Spring Boot Auto-Configuration — registers all platform SPIs and services as Spring beans for non-Quarkus deployments |
@@ -666,7 +673,7 @@ Connectors with blank credentials are no-ops -- they log a warning and return `f
 
 Nothing in the casehubio ecosystem except `casehub-platform-api` (for `notification-bridge` only). Core module: `java.net.http.HttpClient`, `cloudevents-core` (CNCF CloudEvents SDK), `jackson-databind`. Optional modules: `quarkus-mailer` (email), `jakarta.mail` (email inbound), `quarkus-mcp-server` (MCP tools), Google Calendar API client (calendar-google), Vert.x WebSocket (Discord Gateway). Signal connector uses Unix socket JSON-RPC via `java.nio` -- no AGPL signal-cli dependencies in the JVM.
 
-GroupId: `io.casehub` -- published to GitHub Packages at `0.2-SNAPSHOT`.
+GroupId: `io.casehub` -- published to GitHub Packages at `0.4-SNAPSHOT`.
 
 ---
 

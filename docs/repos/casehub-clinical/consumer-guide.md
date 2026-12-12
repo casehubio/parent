@@ -262,7 +262,7 @@ Seven engine case definitions in `runtime/src/main/resources/clinical/`:
 ```
 casehub-clinical
   -> casehub-engine                       (IRB gate, AE escalation, CasePlanModel, stage gating)
-  -> casehub-work-engine-adapter          (HumanTaskScheduleHandler + WorkItemLifecycleAdapter)
+  -> casehub-engine-work-adapter          (HumanTaskScheduleHandler + WorkItemLifecycleAdapter)
   -> casehub-engine-scheduler-quartz      (Quartz worker execution)
   -> casehub-engine-persistence-hibernate (JPA CaseInstance persistence)
   -> casehub-platform                     (runtime scope — @DefaultBean mocks for engine CDI wiring)

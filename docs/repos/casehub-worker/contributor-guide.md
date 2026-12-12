@@ -197,7 +197,7 @@ Key commits on main (chronological):
 
 ## Build and CI
 
-Parent POM: `casehub-parent` (version `0.2-SNAPSHOT`).
+Parent POM: `casehub-parent` (version `0.4-SNAPSHOT`).
 
 ```bash
 # Full build

@@ -43,7 +43,7 @@ Structured agent identity record with these fields:
 - **Slot:** open `String` -- domain-defined (e.g. `"planner"`, `"reviewer"`). Platform never constrains.
 - **Archetype:** optional `String` -- personality identity from the Hartwell & Chen archetype vocabulary (e.g. `"detective"`, `"mentor"`, `"engineer"`). Open string following the slot pattern. Auto-derived from personality framework values at registration time when not set explicitly.
 - **Archetype Adjectives:** `List<String>` -- optional personality refinement adjectives (e.g. `["meticulous", "persistent"]`). Must be empty when archetype is null. Max 10 adjectives, 50 chars each.
-- **Avatar:** optional `String` -- compact visual identity code (e.g. `"mythic:P1B"`) or external image URL (`"https://..."`). Auto-derived from archetype at registration time when not set explicitly. Collection codes are rendered client-side from SVG part libraries; external URLs are rendered as `<img>`. Max 500 chars. See blocks-ui#167.
+- **Avatar:** optional `String` -- compact visual identity code (e.g. `"mythic:P1B"`) or external image URL (`"https://..."`). Auto-derived from archetype at registration time when not set explicitly. Collection codes are rendered client-side from SVG part libraries; external URLs are rendered as `<img>`. Max 500 chars. See casehub-mosaic#167.
 - **Capabilities:** `List<AgentCapability>` -- what the agent can do. Names must be unique within a descriptor.
 - **Disposition:** `AgentDisposition` -- behavioural profile with weighted multi-valued axes.
 - **Goals:** `List<AgentGoal>` -- standing, identity-level goals (BDI-inspired). Unique names enforced.
@@ -463,6 +463,23 @@ No existing installations -- no deployed instances in production. All schema cha
 | Property | Type | Default | Purpose |
 |---|---|---|---|
 | `casehub.eidos.reactive.enabled` | Build-time | `false` | Legacy guard -- JPA implementations activate when this is `false` or absent. Reactive tier has been retired; leave at default. |
+
+---
+
+## A2A Agent Card Bridge
+
+Eidos can emit Google A2A v1.0 Agent Cards from `AgentDescriptor` instances. The `A2ACardEmitter` orchestrates the pipeline: description synthesis (LLM or structural fallback), capability tag derivation, MIME type mapping, and JSON serialization. Cards include slot, vocabulary-grounded disposition, capability routing signals, and framework metadata.
+
+Key types (in `api` and `eidos-core`):
+- `A2ACardEmitter` — orchestrator: `emit(AgentDescriptor) → A2ACard`
+- `A2ACardSerializer` — JSON serialization for `/.well-known/agent.json`
+- `DescriptionSynthesizer` — LLM-enriched or structural capability descriptions
+- `TagDeriver` — derives A2A capability tags from eidos capability metadata
+- `MimeMapper` — maps `inputTypes`/`outputTypes` to IANA MIME types
+
+The card hosting endpoint (`/.well-known/agent.json`) lives in `casehub-qhorus` — eidos provides the data model and emission, qhorus hosts the HTTP endpoint.
+
+**Coming next:** Card signing (JWS Ed25519, eidos#293), identity drift detection (eidos#292), A2A v1.1+ protocol evolution (eidos#296).
 
 ---
 
