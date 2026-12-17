@@ -1,0 +1,41 @@
+name: Generate ECOSYSTEM.md
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'build/ecosystem.csv'
+      - 'build/modules-core.csv'
+      - 'build/modules-applications.csv'
+      - 'build/generate-ecosystem.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate ECOSYSTEM.md
+        run: python3 build/generate-ecosystem.py
+
+      - name: Check for changes
+        id: diff
+        run: |
+          if git diff --quiet docs/ECOSYSTEM.md; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit and push
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/ECOSYSTEM.md
+          git commit -m "docs: regenerate ECOSYSTEM.md from CSV [skip ci]"
+          git push
