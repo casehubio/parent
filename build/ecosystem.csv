@@ -1,0 +1,35 @@
+# name,tier,github-repo,description
+# Tiers: foundation, orchestration, integration, application
+# This file is the single source of truth for docs/ECOSYSTEM.md
+# Regenerate: python3 build/generate-ecosystem.py
+parent,foundation,casehubio/parent,Org-level parent POM and BOM
+platform,foundation,casehubio/platform,Zero-dep foundational SPIs types and agent infrastructure
+worker,foundation,casehubio/casehub-worker,Worker API and SPI — execution model for agent tasks
+ledger,foundation,casehubio/ledger,Immutable audit ledger
+eidos,foundation,casehubio/eidos,Agent descriptor registry and health
+connectors,foundation,casehubio/connectors,External service connectors (Twilio WhatsApp Signal)
+work,foundation,casehubio/work,Work item management SLA routing
+qhorus,foundation,casehubio/qhorus,Agent communication mesh speech acts commitments
+neocortex,foundation,casehubio/neocortex,Neural inference RAG CBR agent memory cognition
+ras,foundation,casehubio/casehub-ras,Reactive Assessment System — real-time situation detection
+desiredstate,foundation,casehubio/casehub-desiredstate,Desired state management and drift detection
+iot,foundation,casehubio/iot,IoT device coordination and monitoring
+pages,foundation,casehubio/casehub-pages,Web component framework data pipelines layouts (TypeScript/Yarn)
+casehub-mosaic,foundation,casehubio/casehub-mosaic,UI component library (TypeScript/Yarn)
+engine,orchestration,casehubio/engine,Hybrid choreography + blackboard case management YAML DSL
+agency,integration,casehubio/agency,Agentic orchestration patterns routing oversight
+claudony,integration,casehubio/claudony,AI session management fleet orchestration
+workers,integration,casehubio/workers,Worker implementations (scenario backend adapters)
+ops,integration,casehubio/casehub-ops,Operations and deployment automation
+openclaw,integration,casehubio/openclaw,Open-ended conversational law application
+chat-app,integration,casehubio/chat-app,Messaging interface for agent interaction
+casehub-langchain4j,integration,casehubio/casehub-langchain4j,LangChain4j bridge for casehub platform
+aml,application,casehubio/aml,Anti-Money Laundering investigation SAR filing
+clinical,application,casehubio/clinical,Clinical trial safety and adverse event management
+devtown,application,casehubio/devtown,Software development governance PR review
+life,application,casehubio/life,Home/life management — IoT health finance
+drafthouse,application,casehubio/drafthouse,Document drafting and review workflows
+quarkmind,application,casehubio/quarkmind,Game AI — SC2 Minecraft Godot Evennia
+soc,application,casehubio/soc,Security Operations Center incident response
+fsitrading,application,casehubio/fsitrading,Financial trading with oversight gates
+scaffold,application,casehubio/scaffold,Project scaffolding and templates
