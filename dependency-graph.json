@@ -140,6 +140,7 @@
       "casehub-platform-scim",
       "casehub-platform-scim-core",
       "casehub-platform-scim-spring",
+      "casehub-platform-secrets-cache-core",
       "casehub-platform-secrets-vault-core",
       "casehub-platform-secrets-vault-spring",
       "casehub-platform-security-spring",
