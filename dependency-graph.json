@@ -534,6 +534,7 @@
       "casehub-neocortex-cognitive-observability-spring",
       "casehub-neocortex-cognitive-observability-testing",
       "casehub-neocortex-cognitive-runtime",
+      "casehub-neocortex-cognitive-tck",
       "casehub-neocortex-corpus",
       "casehub-neocortex-corpus-api",
       "casehub-neocortex-corpus-management",
