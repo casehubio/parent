@@ -1711,6 +1711,11 @@
       <!-- ================================================================ -->
       <dependency>
         <groupId>io.casehub</groupId>
+        <artifactId>casehub-coordination-api</artifactId>
+        <version>${casehub.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.casehub</groupId>
         <artifactId>casehub-engine-api</artifactId>
         <version>${casehub.version}</version>
       </dependency>
