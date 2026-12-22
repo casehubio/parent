@@ -610,6 +610,7 @@
   "casehub-engine": {
     "depends_on": [
       "casehub-connectors-core",
+      "casehub-coordination-api",
       "casehub-data-api",
       "casehub-desiredstate",
       "casehub-desiredstate-api",
@@ -796,6 +797,7 @@
       "casehub-agency-summarisation-yaml",
       "casehub-connectors-voice-sherpa",
       "casehub-connectors-voice-spi",
+      "casehub-coordination-api",
       "casehub-eidos",
       "casehub-eidos-api",
       "casehub-eidos-org-api",
