@@ -286,6 +286,7 @@
       "casehub-connectors-email",
       "casehub-connectors-email-google",
       "casehub-connectors-email-google-inbound",
+      "casehub-connectors-email-jmap",
       "casehub-connectors-email-microsoft",
       "casehub-connectors-email-ref",
       "casehub-connectors-email-spi",
