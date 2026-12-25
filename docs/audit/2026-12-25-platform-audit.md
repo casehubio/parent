@@ -412,6 +412,28 @@ MutableDataSource. Push-triggered re-fetch via WebSocket.
 - `pages-lsp` — Language Server Protocol support
 - `pages-editor-core` — shared EditableText with 16 MCP tools for LLM interaction
 
+#### Grid Layout System (replaced rows/columns)
+Coordinate-based layout model replacing the old hierarchical rows/columns structure.
+384 commits. All YAML page definitions migrated from `rows:` to `grid:` format.
+Old `RowNode`/`ColumnNode` types fully removed (#674).
+
+Key capabilities:
+- **Coordinate-based items** — grid items placed by (x, y, w, h) coordinates, not nested
+  row/column containers. CSS Grid rendering.
+- **Nested grids** — grid items can contain child grids. Cross-grid drag-and-drop with
+  proportional column scaling. Pinned panels solve the displacement-chasing problem
+  (item-position-based, not cursor-based).
+- **Grid editing** — compaction (gravity after remove/merge/move, live during drag),
+  transactional operations (atomic undo), resize handles, merge targets, split operations.
+- **Fixed-width columns** — `fixedWidth` support in `GridPlacement` for items that need
+  exact pixel widths regardless of grid column count.
+- **Nested grid path routing** — all edit operations route through `gridPath` for correct
+  targeting in arbitrarily nested grid hierarchies.
+
+**App repo use cases:** Dashboard layouts, review workbench panels, any structured UI
+composition. Replaces the old row/column model everywhere — the type system no longer
+exports row/column types.
+
 #### Workbench Primitives
 - `split()` — resizable panel layouts
 - `dockBar()` — IntelliJ-style tool window docking

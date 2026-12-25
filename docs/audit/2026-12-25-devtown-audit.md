@@ -16,9 +16,9 @@
 exclusion policy, SLA breach, improvement evaluation, worker selection, memory emission,
 message observation, and domain-specific port interfaces.
 
-**Open issues:** 2 — both aspirational L/High features:
-- #200: Engine GOAP / LLM decomposition for dynamic review planning
-- #177: Federated contributor trust — cross-org score sharing
+**Open issues:** 1 actionable:
+- #177: Federated contributor trust — cross-org score sharing (L/High)
+- ~~#200: Engine GOAP / LLM decomposition~~ — punted, no practical approach found
 
 **Recent themes (Oct–Dec 2026):** ChatModel migration, evolution workers (calibration,
 routing, SLA, gate, queue), Review Intelligence Workbench, code review audit (12+ issues
@@ -283,6 +283,7 @@ Declarative multi-step execution with deadlines, barriers, quorum steps.
 | `pages-code-editor` | Code snippet display in review context |
 | Push protocol (JDBC/Redis EventStore) | Real-time review status updates |
 | Module Federation (Tier 2) | Pluggable review visualization without build coupling |
+| Grid layout system | Coordinate-based dashboard layout replacing rows/columns. Nested grids, cross-grid drag, compaction, fixed-width columns. 384 commits. |
 | `pages-schema` | Review configuration forms |
 | `pages-table` | PR list, review queue, merge queue batch display |
 | `split()` / `dockBar()` / `hostPanel()` | Review Intelligence Workbench layout |
