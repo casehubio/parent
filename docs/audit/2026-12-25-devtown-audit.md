@@ -242,6 +242,52 @@ Declarative multi-step execution with deadlines, barriers, quorum steps.
 
 **Devtown use case:** Merge queue orchestration, review workflow automation.
 
+### 3.4 Frontend — Pages + Mosaic Components
+
+#### Mosaic Components (21 directly relevant to PR review)
+
+| Component | PR Review Use Case |
+|---|---|
+| `approval-gate` | Structured PR approval decision point with quorum |
+| `routing-rationale` | "Why this reviewer?" — trust-weighted routing explanation |
+| `trust-score-panel` | Reviewer trust visualization |
+| `trust-feedback-display` | Trust delta after review (before/after) |
+| `trust-workbench` | Composite trust visibility dashboard |
+| `similarity-panel` | Similar past PRs with outcomes |
+| `conversation-viewer` | Multi-reviewer discussion with convergence indicator |
+| `commitment-viz` | Review obligation lifecycle visualization |
+| `audit-trail-viewer` | Ledger entry viewer for review audit trail |
+| `notification-inbox` | PR review notifications with subscription CRUD |
+| `sla-indicator` | Review SLA countdown/breach |
+| `sla-breach-policy` | Escalation tier visualization |
+| `kpi-metric-row` | Review metrics dashboard |
+| `evolution-workbench` | Evolution conductor for review policy tuning |
+| `contributor-workbench` | Contributor intake and outcome summary |
+| `agency-dag-viewer` | Visualize review orchestration DAG |
+| `execution-monitor` | Live review execution state |
+| `channel-activity` | Review discussion channel feed |
+| `action-card-container` | Inline reviewer actions in review discussion |
+| `document-workbench` | 9-panel AI-assisted code review (debate feed, diff viewer, review tracker) |
+| `case-explorer` | Browse active review cases |
+| `narrative-timeline` | Decision narrative visualization |
+
+#### Pages Capabilities
+
+| Capability | PR Review Use Case |
+|---|---|
+| `pages-auth` | GitHub OAuth integration, credential management UI |
+| `graph-core` + `graph-renderer` | PR dependency visualization, merge queue flow diagrams |
+| `pages-step-viewer` / `pages-step-wizard` | Review workflow step progression |
+| `pages-document-diff` | Code diff visualization with word-level highlights, minimap |
+| `pages-markdown-editor` | PR description editing, review comments |
+| `pages-code-editor` | Code snippet display in review context |
+| Push protocol (JDBC/Redis EventStore) | Real-time review status updates |
+| Module Federation (Tier 2) | Pluggable review visualization without build coupling |
+| `pages-schema` | Review configuration forms |
+| `pages-table` | PR list, review queue, merge queue batch display |
+| `split()` / `dockBar()` / `hostPanel()` | Review Intelligence Workbench layout |
+| `pages-ui-tokens` | OKLCH design token system for consistent styling |
+
 ---
 
 ## 4. Unused Platform Capabilities

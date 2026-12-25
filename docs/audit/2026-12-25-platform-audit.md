@@ -352,6 +352,112 @@ Refs: neocortex#84, #85, #91, #92, #131, #137, #148, #152, #153, #154
 scanner (`SurfaceFormTrie`). Rewrites memory text into entity tokens at store time.
 CDI lifecycle with hot-reload, merge/erasure handlers.
 
+### 2.4 Pages (UI framework)
+
+#### Auth Infrastructure (pages-auth)
+Complete authentication/credential management UI layer, migrated from mosaic:
+- `AuthController` — wires components to platform OAuth + WebAuthn REST endpoints
+- `SessionBridge` — auth success → tokenFn lifecycle, exponential backoff retry
+- `SiteOptions.auth` — declarative session gating in YAML page definitions
+- Named OAuth connections — 1..N credentials per provider per user
+- Credential management — unified component merging OAuth + static credentials
+- Provider admin — OAuth configuration UI
+- Server-query credential injection — routes credentials through browser-fetch paths
+
+**App repo use cases:** OAuth integration for external APIs (GitHub, Slack, etc.)
+
+#### Graph Editor
+Full visual diagram editor stack:
+- `graph-core` — domain-agnostic model, stencil grammar, edit ops, persistence SPI,
+  runtime overlays (badges, heatmap, highlight)
+- `graph-renderer` — React Flow 12 Lit bridge, ELK layout, smart-edge routing,
+  EditPolicy SPI, drag-to-splice, SVG/PNG export
+- `pages-diagram-palette` — draggable stencil palette with search
+- 4 domain stencils: case, HTN, SWF, org
+
+**App repo use cases:** Workflow/case flow visualization, dependency graphs.
+
+#### Playbook Runtime + Viewer
+- `playbook-runtime` — Java backend for executing YAML playbooks
+- `pages-step-viewer` — visual step progression component
+- `pages-step-wizard` — horizontal progression wizard
+- IntelliJ preview — JCEF split-view playbook preview with bidirectional sync
+- Playbook TCK — conformance levels, shared fixtures
+
+**App repo use cases:** Orchestration step display, review workflow progression.
+
+#### Module Federation Plugins (Tier 2)
+Three-tier plugin architecture for runtime-loaded UI extensions:
+- Tier 1: Direct imports (build-time)
+- Tier 2: Module Federation 2.0 (runtime, 15KB vs 500KB)
+- Tier 3: Iframes (full isolation)
+
+**App repo use cases:** Pluggable domain visualizations without build-time coupling.
+
+#### Push Protocol Maturation
+- JDBC EventStore — durable push events
+- Redis EventStore — alternative durable backend
+- TopicRegistry — wildcard-aware segment-trie connection tracking
+- EventBroadcaster — store + fan-out to subscribed sessions
+
+#### Data Pipeline (14 DataSource types)
+rest, mutable-rest, SSE, WS, CSV, inline, join, postMessage, serverQuery, composite,
+simulated, replay, recording, plus factory. Server-side pagination. CRUD via
+MutableDataSource. Push-triggered re-fetch via WebSocket.
+
+#### Editor Infrastructure
+- `pages-markdown-editor` — Milkdown/ProseMirror, WYSIWYG/source/split
+- `pages-document-diff` — LCS line diff, word-level highlights, minimap, heading nav
+- `pages-code-editor` — CodeMirror 6, YAML/JSON/markdown
+- `pages-lsp` — Language Server Protocol support
+- `pages-editor-core` — shared EditableText with 16 MCP tools for LLM interaction
+
+#### Workbench Primitives
+- `split()` — resizable panel layouts
+- `dockBar()` — IntelliJ-style tool window docking
+- `hostPanel()` — registered Web Component hosting
+- `FloatingWorkspace` — i3-style container tree compositor, detachable windows
+
+#### UI Tokens + Components
+- `pages-ui-tokens` — OKLCH 12-step design token system (72 colour tokens)
+- `pages-ui-components` — standalone Lit components (Input, Select, Button, Badge, etc.)
+- `pages-primitives` — a11y mixins (FocusTrap, RovingTabindex, KeyboardShortcut)
+- `pages-schema` — schema-driven forms with nested objects, arrays, $ref, custom renderers
+
+### 2.5 Mosaic (66 domain components)
+
+66 domain components across 12 categories — up from the 60 cited in the platform brief.
+
+**Key component categories:**
+
+| Category | Count | Key components |
+|---|---|---|
+| Work items | 5 | work-item-inbox, work-item-detail, work-item-workbench |
+| Agent configuration | 7 | agent-catalog (~120 variants), agent-personality-workbench, agent-profile |
+| Trust & compliance | 7 | trust-score-panel, trust-workbench, routing-rationale, approval-gate, compliance-summary |
+| Case & diagrams | 9 | casehub-diagram, case-explorer, case-dependency-graph |
+| Agency & orchestration | 6 | agency-dag-viewer, execution-monitor, orchestration-workbench |
+| Channel & conversation | 4 | channel-activity, conversation-viewer, commitment-viz |
+| Audit & events | 5 | audit-trail-viewer, event-trail, narrative-timeline |
+| Notifications & SLA | 4 | notification-inbox, sla-indicator, kpi-metric-row |
+| Layout & generic | 5 | split-workbench, list-pane, detail-pane, preferences-editor |
+| Evolution | 2 | evolution-config, evolution-workbench |
+| Infrastructure & ops | 4 | topology-viewer, reconciliation-status, cluster-panel |
+| Document review | 1 | document-workbench (9 internal panels) |
+| Contributor | 3 | project-dashboard, contributor-workbench, completeness-matrix |
+
+**Recent additions:**
+- Action cards in avatar transcript (#303) — inline domain actions in conversation
+- Avatar streaming rewrite (#307) — delta accumulation, EventStream + REST split transport
+- PatternSource + PatternClient (#294) — orchestration pattern data projection
+- YAML↔diagram scroll sync (#299) — bidirectional sync between YAML editor and visual
+
+**Migration notes:**
+- Auth UI moved to `pages-auth` (mosaic auth packages removed)
+- diagram-core moved to `pages-diagram-core`
+- UI primitives (event helpers, a11y mixins, SchemaForm) migrated from mosaic-core to pages
+- `split-workbench` replaces the old `work-item-workbench` pattern
+
 ---
 
 ## 3. Capabilities Worth Evaluating
