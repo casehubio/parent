@@ -251,13 +251,25 @@ situations:
 
 **Unpark criteria:** when LLM agents need to reason about instrument relationships, sector correlations, or trader-strategy affinities beyond what the explicit domain model provides.
 
-#### T3-2. IntentNormaliser for Natural Language Trade Commands
+#### T2-7. Voice-Activated Playbook Dispatch (STT/TTS + Reflex + IntentNormaliser)
 
-Trading commands from human traders: "hedge my AAPL exposure", "close all tech positions", "increase momentum allocation by 10%". `IntentNormaliser` with per-principal calibration could learn trader-specific phrasing patterns.
+The overnight scenario — the origin story of this application — has a natural voice interface. A trader working from home, woken at 3 AM by an SLA breach alert, doesn't want to open a laptop and navigate a UI. The platform provides a complete voice-to-orchestration chain:
 
-**Hand-wavy.** The current interface is REST API + Pages UI. NLP command parsing adds value only if there's a conversational interface (Slack bot, voice command, chat widget). No such interface exists yet.
+```
+Trader voice → STT → IntentNormaliser → ReflexEvaluator → playbook dispatch
+```
 
-**Unpark criteria:** when a conversational trading interface is built (chat widget in Trading Desk, Slack integration, or voice avatar for overnight monitoring).
+Reflex actions can kick off playbooks. This connects three platform capabilities:
+
+1. **Avatar speech pipeline** (agency) — STT/TTS, WebSocket, endpoint detection
+2. **IntentNormaliser + ReflexEvaluator** (platform) — resolve trader phrasing to structured intents, fast-path for recognised commands. Per-principal calibration learns each trader's patterns.
+3. **YAML playbooks** (already authored) — 5 trading response playbooks with concurrency, risk gates, CBR learning
+
+"Handle the flash crash" → IntentNormaliser resolves the phrasing → reflex evaluator recognises it as a playbook trigger → `flash-crash-response.yaml` fires with its full step sequence. For routine operations ("approve the pending order"), reflex executes directly. For high-risk operations, reflex routes through the confirmation gate first.
+
+The conversational infrastructure already exists across connectors (chat platform SPIs), neocortex (conversation memory), and mosaic (conversation-viewer, channel-activity components). The reflex system and intent normaliser are production-ready. The home-trading trend post-pandemic makes voice the natural overnight interface — no ambient noise, trader can speak freely.
+
+**Practical.** All capabilities exist. The integration is: register trading intents with IntentNormaliser, implement `ReflexEvaluator` for trading command dispatch (including playbook triggers), wire avatar speech pipeline for voice I/O. Effort: L/Med.
 
 #### T3-3. Simulation Framework Modernization
 
@@ -351,7 +363,8 @@ What's new and not yet adopted: the `StepFileCallableDispatcher` for case→play
 | MemoryEmitter | neocortex | Lower-level API used directly | Yes — cleanup |
 | Normative conflict resolution | agency | No layered policy model | Yes — Tier 2 |
 | MindMap | neocortex | Explicit domain entities | No — not yet needed |
-| IntentNormaliser | platform | No conversational interface | No — no trigger |
+| IntentNormaliser + Reflex | platform | Not wired for trading intents | Yes — Tier 2 (voice-activated playbook dispatch) |
+| Avatar speech pipeline | agency | Not adopted | Yes — Tier 2 (overnight voice interface for home traders) |
 | SimulationVerifier | platform | Mockito used | Low priority |
 | coordination-api | engine | Full engine-api needed | No — full runtime required |
 
@@ -374,6 +387,7 @@ What's new and not yet adopted: the `StepFileCallableDispatcher` for case→play
 | JudgmentProjection for multi-reviewer | M/Med | Multi-party authorization |
 | Trust-weighted CBR retrieval | S/Med | Retrieval quality |
 | LLM guardrails for trading | S/Med | LLM safety |
+| Voice-activated playbook dispatch (STT/TTS + reflex + IntentNormaliser) | L/Med | Overnight voice interface for home traders |
 
 ### Hand-Wavy (needs research before implementation)
 
@@ -382,7 +396,6 @@ What's new and not yet adopted: the `StepFileCallableDispatcher` for case→play
 | PatternModel for existing orchestration | New multi-agent coordination pattern needed |
 | CBR TimeSeries/DiscreteSequence | Feature schema design research complete |
 | MindMap for domain modeling | LLM agents need relationship reasoning |
-| IntentNormaliser | Conversational trading interface built |
 | ACL for position permissions | Multi-user trading access built |
 | Service Connections for brokers | Real broker API integration begins |
 
@@ -431,6 +444,15 @@ What's new and not yet adopted: the `StepFileCallableDispatcher` for case→play
 
 **Gate:** Large trades require quorum approval. Risk policies resolve correctly at all scopes.
 
+### Epic 6: Voice-Activated Trading (STT/TTS + Reflex + IntentNormaliser)
+- Avatar speech pipeline for voice I/O (overnight home-trader scenario)
+- IntentNormaliser with trading intent registration and per-trader calibration
+- ReflexEvaluator for fast-path command dispatch, including playbook triggers
+- Reflex → playbook chain: voice command fires YAML playbook with full orchestration
+- Routine operations (approve, query) execute directly via reflex; high-risk route through confirmation gate
+
+**Gate:** Trader can trigger flash-crash-response playbook by voice. Routine approvals work via reflex without UI.
+
 ---
 
 ## Differences from Platform Audit Characterization
@@ -444,3 +466,5 @@ What's new and not yet adopted: the `StepFileCallableDispatcher` for case→play
 | RAS is not highlighted | **Tier 1** — market event detection is core to the trading domain | fsitrading's situation detection is primitive relative to what RAS now provides |
 | PatternModel is "ready to adopt" | **Mixed** — practical for new orchestration, hand-wavy for rewriting working code | Existing deliberation orchestration works; don't rewrite for style points |
 | coordination-api slimming is suggested | **Not applicable** — fsitrading needs full engine runtime | Full application, not a library consumer |
+| Avatar speech pipeline is "worth evaluating" | **Tier 2** — natural overnight voice interface for home traders | Reflex → playbook chain makes voice an orchestration trigger, not just a convenience |
+| IntentNormaliser listed for "NLP command parsing" | **Tier 2** — reflex-to-playbook dispatch, not just parsing | The chain from intent → reflex → playbook is the key insight; parsing alone is table stakes |

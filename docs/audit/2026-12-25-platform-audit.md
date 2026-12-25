@@ -212,6 +212,13 @@ A complete NLP command pipeline with learning capabilities:
 - Governance act detection in multi-agent conversations
 - Fast-path reflex execution for routine operations
 - Corpus health monitoring and drift detection
+- **Reflex → playbook dispatch** — reflex actions can trigger YAML playbooks, creating a
+  voice/text command → intent → reflex → playbook chain. Combined with the avatar speech
+  pipeline (STT/TTS), this gives any app repo a voice-activated orchestration path. Example:
+  a trader says "handle the flash crash" → IntentNormaliser resolves → reflex fires the
+  flash-crash-response playbook with its full step sequence. Routine operations execute
+  directly via reflex; high-risk operations route through `@RequiresConfirmation` first.
+  Every app repo with YAML playbooks can adopt this pattern.
 
 ### 2.2 Agency
 
