@@ -308,10 +308,32 @@ Resource-level ACL with hierarchy could gate access to positions and strategies.
 
 | Gap | Priority | Component Available? |
 |-----|----------|---------------------|
+| Grid layout for content pane | Tier 1 | Grid system available — compose with existing `dockWorkbench` |
 | Playbook step progression viewer | Tier 1 | `pages-step-viewer`, `pages-step-wizard` — available, not wired |
 | Graph editor for case flow visualization | Tier 2 | `graph-core`, `graph-renderer` — available |
 | SSE DataSource for streaming market data charts | Tier 2 | SSE DataSource type exists |
-| Grid layout migration (rows → grid) | Tier 2 | Pages migrated; check if fsitrading YAML pages use old format |
+
+#### Grid Layout + dockWorkbench Composition (Tier 1)
+
+The Trading Desk and Ops Centre already use `dockWorkbench` for the outer shell — tool windows docked on left/right/bottom (positions, strategies, trust scores, audit trail, etc.). The content pane within the dock is where traders monitor live market data, P&L, and incident state.
+
+The new coordinate-based grid layout system is the right model for that content pane. Traders need to rearrange their monitoring setup — P&L heatmap next to market pulse chart, position risk table above the strategy performance grid — without code changes. Grid items placed by `(x, y, w, h)` with compaction, resize handles, and cross-grid drag-and-drop deliver this.
+
+The two compose naturally: `dockWorkbench` owns the window management (collapse, pin, resize dock panels), grid owns the content arrangement within each workspace. `fixedWidth` support in `GridPlacement` handles the common trading case where a KPI ticker strip or status bar needs exact pixel width regardless of grid column count.
+
+#### YAML Playbook Concurrency Patterns (Tier 1 — already partially adopted)
+
+The yaml-core step catalog's concurrency and control patterns are a natural fit for trading bot orchestration. The fsitrading flash-crash playbook already uses:
+- `parallel:` — concurrent risk assessment + FIX session health check
+- `forEach:` — iterate instruments with sequential risk-gated position closes
+- `loop: until:` — monitoring loop with delay and max iterations
+- `import:` — shared `risk-gate` and `parallel-assessment` modules
+- `deadline:` with `deadline-fallback: ESCALATED` — 120-second response SLA
+- `wait-state:` — human approval gate with timeout
+
+The step catalog provides 172 production classes, 6 invoke types, a 12-position decorator chain, barrier/quorum steps, and CSP channel selection. The quorum step is particularly relevant for multi-agent strategy consensus — "wait until 3 of 5 strategy agents agree before executing." CSP channel selection maps to market event multiplexing — "respond to whichever signal arrives first: price recovery, further drop, or timeout."
+
+What's new and not yet adopted: the `StepFileCallableDispatcher` for case→playbook runtime dispatch and `PlaybookStateMachineExecutor` for state machine execution are cross-repo engine work that gates live playbook execution. The YAML is authored and validates; the runtime is pending.
 
 ---
 
