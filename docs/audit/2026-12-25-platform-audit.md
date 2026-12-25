@@ -65,6 +65,13 @@ Qhorus can now detect, extract, validate, and hot-load governance acts at runtim
 **What app repos should do:** Evaluate `IntentNormaliser` for domain-specific intent
 dispatch (life already has issue #157 for this).
 
+**Cross-cutting pattern: reflex → playbook dispatch.** The chain
+`IntentNormaliser` → `ReflexEvaluator` → playbook runtime is a reusable pattern
+any app repo can adopt. Recognized commands bypass LLM entirely — pattern matching
+dispatches to YAML playbook steps with no LLM call on the happy path. This saves
+cost, reduces latency, and provides a strong demo surface. The intent normaliser
+learns per-user phrasing patterns over time, so the happy path gets wider with use.
+
 Refs: qhorus#564–#567
 
 ### 1.4 EigenTrust as Bayesian Prior (ledger)
