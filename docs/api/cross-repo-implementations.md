@@ -68,7 +68,7 @@ the interface and every implementation found across the platform.
 |------|---------------|
 | agency-core | `CbrAgentRoutingStrategy` |
 | agency-core | `LlmAgentRoutingStrategy` |
-| api | `ComposableAgentRoutingStrategy` |
+| coordination-api | `ComposableAgentRoutingStrategy` |
 
 ## AgentSelector
 
@@ -114,7 +114,7 @@ the interface and every implementation found across the platform.
 | Repo | Implementation |
 |------|---------------|
 | api | `JqCandidateSetStrategy` |
-| api | `StaticSetStrategy` |
+| coordination-api | `StaticSetStrategy` |
 | runtime-core | `ExpressionSetStrategy` |
 
 ## CapabilityArea
