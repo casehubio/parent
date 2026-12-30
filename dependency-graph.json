@@ -447,6 +447,7 @@
       "casehub-qhorus-p2p-api",
       "casehub-qhorus-p2p-core",
       "casehub-qhorus-p2p-jgroups",
+      "casehub-qhorus-p2p-standalone",
       "casehub-qhorus-persistence-memory",
       "casehub-qhorus-postgres-broadcaster",
       "casehub-qhorus-push-core",
@@ -1022,6 +1023,7 @@
     "depends_on": [
       "casehub-agency-core",
       "casehub-aml-api",
+      "casehub-coordination-api",
       "casehub-eidos",
       "casehub-eidos-api",
       "casehub-engine",
@@ -1061,6 +1063,7 @@
       "casehub-agency",
       "casehub-clinical-api",
       "casehub-connectors-core",
+      "casehub-coordination-api",
       "casehub-eidos-org-api",
       "casehub-eidos-org-memory",
       "casehub-engine",
@@ -1143,6 +1146,7 @@
     "depends_on": [
       "casehub-agency",
       "casehub-agency-speech-api",
+      "casehub-coordination-api",
       "casehub-drafthouse-api",
       "casehub-eidos-api",
       "casehub-mosaic-npm",
@@ -1258,7 +1262,6 @@
     "depends_on": [
       "casehub-agency-core",
       "casehub-agency-speech-api",
-      "casehub-agency-speech-ws",
       "casehub-desiredstate",
       "casehub-eidos-org-api",
       "casehub-eidos-org-memory",
@@ -1295,6 +1298,7 @@
       "casehub-platform-testing",
       "casehub-platform-yaml-jackson",
       "casehub-qhorus",
+      "casehub-qhorus-api",
       "casehub-qhorus-testing",
       "casehub-ras-api",
       "casehub-ras-drools",
