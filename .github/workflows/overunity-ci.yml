@@ -15,6 +15,10 @@ on:
         options: [full, compile]
         default: full
 
+concurrency:
+  group: ci-${{ github.event.client_payload.cascade_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'repository_dispatch' }}
+
 permissions:
   contents: write
   packages: read
@@ -27,5 +31,4 @@ jobs:
       build_mode: ${{ github.event.client_payload.build_mode || inputs.build_mode || 'full' }}
       source_run_id: ${{ github.event.client_payload.source_run_id || '' }}
       source_repository: ${{ github.event.client_payload.source_repository || '' }}
-    secrets:
-      GH_PAT: ${{ secrets.GH_PAT }}
+    secrets: inherit
